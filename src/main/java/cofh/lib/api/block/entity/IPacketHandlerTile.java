@@ -1,6 +1,7 @@
 package cofh.lib.api.block.entity;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 public interface IPacketHandlerTile extends ITileLocation {
 
@@ -15,22 +16,22 @@ public interface IPacketHandlerTile extends ITileLocation {
     }
 
     // CONTROL
-    default FriendlyByteBuf getControlPacket(FriendlyByteBuf buffer) {
+    default RegistryFriendlyByteBuf getControlPacket(RegistryFriendlyByteBuf buffer) {
 
         return buffer;
     }
 
-    default void handleControlPacket(FriendlyByteBuf buffer) {
+    default void handleControlPacket(RegistryFriendlyByteBuf buffer) {
 
     }
 
     // GUI
-    default FriendlyByteBuf getGuiPacket(FriendlyByteBuf buffer) {
+    default RegistryFriendlyByteBuf getGuiPacket(RegistryFriendlyByteBuf buffer) {
 
         return buffer;
     }
 
-    default void handleGuiPacket(FriendlyByteBuf buffer) {
+    default void handleGuiPacket(RegistryFriendlyByteBuf buffer) {
 
     }
 
@@ -45,22 +46,22 @@ public interface IPacketHandlerTile extends ITileLocation {
     }
 
     // STATE
-    default FriendlyByteBuf getStatePacket(FriendlyByteBuf buffer) {
+    default RegistryFriendlyByteBuf getStatePacket(RegistryFriendlyByteBuf buffer) {
 
         return buffer;
     }
 
-    default void handleStatePacket(FriendlyByteBuf buffer) {
+    default void handleStatePacket(RegistryFriendlyByteBuf buffer) {
 
     }
 
     // RENDER
-    default FriendlyByteBuf getRenderPacket(FriendlyByteBuf buffer) {
+    default RegistryFriendlyByteBuf getRenderPacket(RegistryFriendlyByteBuf buffer) {
 
         return buffer;
     }
 
-    default void handleRenderPacket(FriendlyByteBuf buffer) {
+    default void handleRenderPacket(RegistryFriendlyByteBuf buffer) {
 
     }
 

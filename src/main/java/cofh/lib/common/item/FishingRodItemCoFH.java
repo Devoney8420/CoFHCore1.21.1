@@ -37,7 +37,12 @@ public class FishingRodItemCoFH extends FishingRodItem implements ICoFHItem {
     public FishingRodItemCoFH setParams(Tier tier) {
 
         enchantability = tier.getEnchantmentValue();
-        luckModifier = tier.getLevel() / 2;
+        int level = tier instanceof ItemTierCoFH cofhTier ? cofhTier.getLevel()
+                : tier == net.minecraft.world.item.Tiers.NETHERITE ? 4
+                : tier == net.minecraft.world.item.Tiers.DIAMOND ? 3
+                : tier == net.minecraft.world.item.Tiers.IRON ? 2
+                : tier == net.minecraft.world.item.Tiers.STONE ? 1 : 0;
+        luckModifier = level / 2;
         speedModifier = (int) tier.getSpeed() / 3;
         return this;
     }
@@ -57,17 +62,15 @@ public class FishingRodItemCoFH extends FishingRodItem implements ICoFHItem {
         if (playerIn.fishing != null) {
             if (!worldIn.isClientSide) {
                 int i = playerIn.fishing.retrieve(stack);
-                stack.hurtAndBreak(i, playerIn, (entity) -> {
-                    entity.broadcastBreakEvent(handIn);
-                });
+                stack.hurtAndBreak(i, playerIn, net.minecraft.world.entity.LivingEntity.getSlotForHand(handIn));
             }
             playerIn.swing(handIn);
             worldIn.playSound(null, playerIn.getX(), playerIn.getY(), playerIn.getZ(), SoundEvents.FISHING_BOBBER_RETRIEVE, SoundSource.NEUTRAL, 1.0F, 0.4F / (random.nextFloat() * 0.4F + 0.8F));
         } else {
             worldIn.playSound(null, playerIn.getX(), playerIn.getY(), playerIn.getZ(), SoundEvents.FISHING_BOBBER_THROW, SoundSource.NEUTRAL, 0.5F, 0.4F / (random.nextFloat() * 0.4F + 0.8F));
-            if (!worldIn.isClientSide) {
-                int luck = EnchantmentHelper.getFishingLuckBonus(stack) + luckModifier;
-                int speed = EnchantmentHelper.getFishingSpeedBonus(stack) + speedModifier;
+            if (worldIn instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                int luck = EnchantmentHelper.getFishingLuckBonus(serverLevel, stack, playerIn) + luckModifier;
+                int speed = (int) (EnchantmentHelper.getFishingTimeReduction(serverLevel, stack, playerIn) * 20.0F) + speedModifier;
                 worldIn.addFreshEntity(new FishingHook(playerIn, worldIn, luck, speed));
             }
 

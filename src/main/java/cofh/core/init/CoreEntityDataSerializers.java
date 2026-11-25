@@ -1,6 +1,7 @@
 package cofh.core.init;
 
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -21,15 +22,8 @@ public class CoreEntityDataSerializers {
             () -> new EntityDataSerializer<>() {
 
                 @Override
-                public void write(FriendlyByteBuf buf, FluidStack fluid) {
-
-                    buf.writeFluidStack(fluid);
-                }
-
-                @Override
-                public FluidStack read(FriendlyByteBuf buf) {
-
-                    return buf.readFluidStack();
+                public StreamCodec<RegistryFriendlyByteBuf, FluidStack> codec() {
+                    return FluidStack.OPTIONAL_STREAM_CODEC;
                 }
 
                 @Override

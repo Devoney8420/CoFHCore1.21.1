@@ -1,32 +1,35 @@
 package cofh.core.common.network.data.client;
 
+import cofh.core.common.network.data.PayloadBuffers;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 
-public record TileStatePayload(BlockPos pos, FriendlyByteBuf buf) implements CustomPacketPayload {
+public record TileStatePayload(BlockPos pos, RegistryFriendlyByteBuf buf) implements CustomPacketPayload {
 
-    public static final ResourceLocation ID = new ResourceLocation(ID_COFH_CORE, "tile_state_packet");
+    public static final Type<TileStatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "tile_state_packet"));
 
-    public TileStatePayload(final FriendlyByteBuf buf) {
+    public static final StreamCodec<RegistryFriendlyByteBuf, TileStatePayload> STREAM_CODEC = StreamCodec.ofMember(TileStatePayload::write, TileStatePayload::new);
 
-        this(buf.readBlockPos(), buf);
+    public TileStatePayload(final RegistryFriendlyByteBuf buf) {
+
+        this(buf.readBlockPos(), PayloadBuffers.readRemaining(buf));
     }
 
-    @Override
-    public void write(FriendlyByteBuf buf) {
+    private void write(RegistryFriendlyByteBuf buf) {
 
         buf.writeBlockPos(pos);
-        buf.writeBytes(this.buf);
+        buf.writeBytes(this.buf, this.buf.readerIndex(), this.buf.readableBytes());
     }
 
     @Override
-    public ResourceLocation id() {
+    public Type<TileStatePayload> type() {
 
-        return ID;
+        return TYPE;
     }
 
 }

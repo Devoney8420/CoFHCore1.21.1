@@ -5,9 +5,9 @@ import net.minecraft.world.flag.FeatureFlags;
 
 public abstract class EntityLootSubProviderCoFH extends EntityLootSubProvider {
 
-    protected EntityLootSubProviderCoFH() {
+    protected EntityLootSubProviderCoFH(net.minecraft.core.HolderLookup.Provider registries) {
 
-        super(FeatureFlags.VANILLA_SET);
+        super(FeatureFlags.VANILLA_SET, registries);
     }
 
 }

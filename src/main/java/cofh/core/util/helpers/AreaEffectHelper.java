@@ -6,7 +6,9 @@ import cofh.lib.util.raytracer.RayTracer;
 import com.google.common.collect.ImmutableList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.tags.BlockTags;
@@ -55,8 +57,8 @@ public final class AreaEffectHelper {
     public static ImmutableList<BlockPos> getAreaEffectBlocks(ItemStack stack, BlockPos pos, Player player) {
 
         int encExcavating = getItemEnchantmentLevel(getEnchantment(ID_ENSORCELLATION, ID_EXCAVATING), stack);
-        if (!stack.isEmpty() && stack.hasTag()) {
-            CompoundTag tag = stack.getTag();
+        if (!stack.isEmpty() && stack.has(DataComponents.CUSTOM_DATA)) {
+            CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             if (tag.contains(TAG_INFUSION_ENCHANT, Tag.TAG_LIST)) {
                 ListTag list = tag.getList(TAG_INFUSION_ENCHANT, Tag.TAG_COMPOUND);
                 for (int i = 0; i < list.size(); ++i) {

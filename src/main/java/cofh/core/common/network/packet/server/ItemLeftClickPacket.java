@@ -4,9 +4,7 @@ import cofh.core.common.network.data.server.ItemLeftClickPayload;
 import cofh.core.util.helpers.ItemHelper;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
-
-import java.util.Optional;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ItemLeftClickPacket {
 
@@ -18,14 +16,10 @@ public class ItemLeftClickPacket {
     }
 
     // TODO: Make this a multi-click packet of some sort, or cover more potential options
-    public void handle(final ItemLeftClickPayload payload, final PlayPayloadContext context) {
+    public void handle(final ItemLeftClickPayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
-            Optional<Player> senderOptional = context.player();
-            if (senderOptional.isEmpty()) {
-                return;
-            }
-            Player player = senderOptional.get();
+        context.enqueueWork(() -> {
+            Player player = context.player();
 
             if (!ItemHelper.isPlayerHoldingLeftClickItem(player)) {
                 return;
@@ -36,7 +30,7 @@ public class ItemLeftClickPacket {
 
     public static void sendToServer() {
 
-        PacketDistributor.SERVER.noArg().send(new ItemLeftClickPayload());
+        PacketDistributor.sendToServer(new ItemLeftClickPayload());
     }
 
 }

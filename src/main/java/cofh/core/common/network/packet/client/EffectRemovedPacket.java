@@ -7,8 +7,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import static cofh.lib.util.Utils.getRegistryName;
 
@@ -21,14 +21,18 @@ public class EffectRemovedPacket {
         return INSTANCE;
     }
 
-    public void handle(final EffectRemovedPayload payload, final PlayPayloadContext context) {
+    public void handle(final EffectRemovedPayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
+        context.enqueueWork(() -> {
             int id = payload.entityId();
-            MobEffect effectType = BuiltInRegistries.MOB_EFFECT.get(payload.effect());
+            var effectType = BuiltInRegistries.MOB_EFFECT.getHolder(payload.effect());
+            Level level = ProxyUtils.getClientWorld();
+            if (effectType.isEmpty() || level == null) {
+                return;
+            }
 
-            if (ProxyUtils.getClientWorld().getEntity(id) instanceof LivingEntity entity && !entity.equals(ProxyUtils.getClientPlayer())) {
-                MobEffectInstance existing = entity.removeEffectNoUpdate(effectType);
+            if (level.getEntity(id) instanceof LivingEntity entity && !entity.equals(ProxyUtils.getClientPlayer())) {
+                MobEffectInstance existing = entity.removeEffectNoUpdate(effectType.get());
                 if (existing != null) {
                     entity.onEffectRemoved(existing);
                 }
@@ -41,7 +45,7 @@ public class EffectRemovedPacket {
         if (entity == null || effect == null) {
             return;
         }
-        PacketDistributor.NEAR.with(Utils.createTargetPoint(entity)).send(new EffectRemovedPayload(entity.getId(), getRegistryName(effect.getEffect())));
+        sendToClient(entity, effect.getEffect().value());
     }
 
     public static void sendToClient(LivingEntity entity, MobEffect effect) {
@@ -49,7 +53,7 @@ public class EffectRemovedPacket {
         if (entity == null || effect == null) {
             return;
         }
-        PacketDistributor.NEAR.with(Utils.createTargetPoint(entity)).send(new EffectRemovedPayload(entity.getId(), getRegistryName(effect)));
+        Utils.sendToPlayersNear(entity, new EffectRemovedPayload(entity.getId(), getRegistryName(effect)));
     }
 
 }

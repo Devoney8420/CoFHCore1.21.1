@@ -3,8 +3,8 @@ package cofh.core.common.item;
 import cofh.core.common.entity.ThrownKnife;
 import cofh.lib.common.item.SwordItemCoFH;
 import cofh.lib.util.helpers.MathHelper;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Position;
-import net.minecraft.core.dispenser.AbstractProjectileDispenseBehavior;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
@@ -16,23 +16,27 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.item.Tier;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DispenserBlock;
 
-public class KnifeItem extends SwordItemCoFH {
+public class KnifeItem extends SwordItemCoFH implements ProjectileItem {
 
     private static final int DEFAULT_ATTACK_DAMAGE = 1;
     private static final float DEFAULT_ATTACK_SPEED = -2.0F;
+    private final float thrownDamage;
 
     public KnifeItem(Tier tier, int attackDamageIn, float attackSpeedIn, Properties builder) {
 
         super(tier, attackDamageIn, attackSpeedIn, builder);
+        thrownDamage = attackDamageIn + tier.getAttackDamageBonus();
 
-        DispenserBlock.registerBehavior(this, DISPENSER_BEHAVIOR);
+        DispenserBlock.registerProjectileBehavior(this);
     }
 
     public KnifeItem(Tier tier, Properties builder) {
@@ -41,9 +45,9 @@ public class KnifeItem extends SwordItemCoFH {
     }
 
     @Override
-    public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
+    public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
 
-        return super.canApplyAtEnchantingTable(stack, enchantment) || enchantment.equals(Enchantments.LOYALTY);
+        return super.supportsEnchantment(stack, enchantment) || enchantment.is(Enchantments.LOYALTY);
     }
 
     @Override
@@ -54,7 +58,7 @@ public class KnifeItem extends SwordItemCoFH {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack) {
+    public int getUseDuration(ItemStack stack, LivingEntity entity) {
 
         return 72000;
     }
@@ -68,25 +72,33 @@ public class KnifeItem extends SwordItemCoFH {
     @Override
     public void releaseUsing(ItemStack stack, Level world, LivingEntity living, int durationRemaining) {
 
-        if (living instanceof Player player) {
-            float power = BowItem.getPowerForTime(this.getUseDuration(stack) - durationRemaining);
-            if (power < 0.1D) {
+        if (!(living instanceof Player player)) {
+            return;
+        }
+        float power = BowItem.getPowerForTime(this.getUseDuration(stack, living) - durationRemaining);
+        if (power < 0.1F) {
+            return;
+        }
+        if (!world.isClientSide()) {
+            ThrownKnife knife = new ThrownKnife(world, player, stack);
+            knife.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, power * 3.0F, 0.1F);
+            if (player.getAbilities().instabuild) {
+                knife.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
+            }
+            if (!world.addFreshEntity(knife)) {
                 return;
             }
-            if (!world.isClientSide) {
-                ThrownKnife knife = new ThrownKnife(world, player, stack);
-                knife.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, power * 3.0F, 0.1F);
-                if (player.getAbilities().instabuild) {
-                    knife.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
-                }
-                world.addFreshEntity(knife);
-            }
-            world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THROW, SoundSource.PLAYERS, 1.0F, 1.0F / (MathHelper.RANDOM.nextFloat() * 0.4F + 1.2F) + power * 0.5F);
             if (!player.getAbilities().instabuild) {
-                player.getInventory().removeItem(stack);
+                stack.shrink(1);
             }
             player.awardStat(Stats.ITEM_USED.get(this));
         }
+        world.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THROW, SoundSource.PLAYERS, 1.0F, 1.0F / (MathHelper.RANDOM.nextFloat() * 0.4F + 1.2F) + power * 0.5F);
+    }
+
+    public float getThrownDamage() {
+
+        return thrownDamage;
     }
 
     // region DISPLAY
@@ -107,21 +119,17 @@ public class KnifeItem extends SwordItemCoFH {
     // endregion
 
     // region DISPENSER BEHAVIOR
-    private static final AbstractProjectileDispenseBehavior DISPENSER_BEHAVIOR = new AbstractProjectileDispenseBehavior() {
+    @Override
+    public Projectile asProjectile(Level worldIn, Position position, ItemStack stackIn, Direction direction) {
 
-        @Override
-        public Projectile getProjectile(Level worldIn, Position position, ItemStack stackIn) {
+        ThrownKnife knife = new ThrownKnife(worldIn, position.x(), position.y(), position.z(), stackIn);
+        knife.pickup = AbstractArrow.Pickup.ALLOWED;
+        return knife;
+    }
+    @Override
+    public DispenseConfig createDispenseConfig() {
 
-            ThrownKnife knife = new ThrownKnife(worldIn, position.x(), position.y(), position.z(), stackIn);
-            knife.pickup = AbstractArrow.Pickup.ALLOWED;
-            return knife;
-        }
-
-        @Override
-        protected float getUncertainty() {
-
-            return 3.0F;
-        }
-    };
+        return DispenseConfig.builder().uncertainty(3.0F).build();
+    }
     // endregion
 }

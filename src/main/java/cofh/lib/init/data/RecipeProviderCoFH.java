@@ -24,9 +24,9 @@ public abstract class RecipeProviderCoFH extends RecipeProvider implements ICond
 
     protected boolean advancements = false;
 
-    public RecipeProviderCoFH(PackOutput output, String modid) {
+    public RecipeProviderCoFH(PackOutput output, String modid, java.util.concurrent.CompletableFuture<net.minecraft.core.HolderLookup.Provider> registries) {
 
-        super(output);
+        super(output, registries);
         this.modid = modid;
     }
 
@@ -424,7 +424,7 @@ public abstract class RecipeProviderCoFH extends RecipeProvider implements ICond
 
     protected static TagKey<Item> commonTag(String name) {
 
-        return ItemTags.create(new ResourceLocation("c", name));
+        return ItemTags.create(ResourceLocation.fromNamespaceAndPath("c", name));
     }
 
     protected static String name(Block block) {

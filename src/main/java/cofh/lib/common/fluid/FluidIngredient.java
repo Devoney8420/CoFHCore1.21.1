@@ -1,17 +1,20 @@
 package cofh.lib.common.fluid;
 
+import cofh.lib.util.helpers.StackData;
 import com.google.common.collect.Lists;
 import com.google.gson.*;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 
@@ -24,14 +27,12 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
-import static cofh.lib.util.Constants.BUCKET_VOLUME;
-
 public class FluidIngredient implements Predicate<FluidStack> {
 
     public static final FluidIngredient EMPTY = new FluidIngredient(Stream.empty());
     private final IFluidList[] values;
     private FluidStack[] fluidStacks;
-    private int amount = BUCKET_VOLUME;
+    private int amount;
     private CompoundTag tag;
 
     // public static final Codec<FluidIngredient> CODEC;
@@ -43,13 +44,19 @@ public class FluidIngredient implements Predicate<FluidStack> {
 
     public FluidIngredient setAmount(int amount) {
 
-        this.amount = amount;
+        if (!isEmpty()) {
+            this.amount = amount;
+            fluidStacks = null;
+        }
         return this;
     }
 
     public FluidIngredient setTag(CompoundTag tag) {
 
-        this.tag = tag;
+        if (!isEmpty()) {
+            this.tag = tag.copy();
+            fluidStacks = null;
+        }
         return this;
     }
 
@@ -62,13 +69,16 @@ public class FluidIngredient implements Predicate<FluidStack> {
     private void dissolve() {
 
         if (this.fluidStacks == null) {
-            this.fluidStacks = Arrays.stream(this.values).flatMap((ingredientList) -> ingredientList.getFluids().stream()).distinct().toArray(FluidStack[]::new);
-            for (FluidStack stack : fluidStacks) {
-                if (stack.getRawFluid() != Fluids.EMPTY) {
-                    stack.setAmount(amount);
-                    if (tag != null) {
-                        stack.setTag(tag);
-                    }
+            this.fluidStacks = Arrays.stream(values)
+                    .flatMap(ingredientList -> ingredientList.getFluids().stream())
+                    .filter(stack -> !stack.isEmpty())
+                    .distinct()
+                    .map(stack -> amount > 0 ? stack.copyWithAmount(amount) : stack.copy())
+                    .toArray(FluidStack[]::new);
+            if (tag != null) {
+                var registries = StackData.builtInRegistries();
+                for (FluidStack stack : fluidStacks) {
+                    StackData.applyLegacyFluidData(registries, stack, tag);
                 }
             }
         }
@@ -94,27 +104,41 @@ public class FluidIngredient implements Predicate<FluidStack> {
         }
     }
 
-    public final void toNetwork(FriendlyByteBuf buffer) {
+    public final void toNetwork(RegistryFriendlyByteBuf buffer) {
 
         this.dissolve();
         buffer.writeVarInt(this.fluidStacks.length);
         buffer.writeVarInt(this.amount);
         for (FluidStack matchingStack : this.fluidStacks) {
-            buffer.writeFluidStack(matchingStack);
+            FluidStack.OPTIONAL_STREAM_CODEC.encode(buffer, matchingStack);
         }
     }
 
     public JsonElement toJson() {
 
-        if (this.values.length == 1) {
-            return this.values[0].serialize();
+        JsonElement entries;
+        if (values.length == 1) {
+            entries = values[0].serialize();
         } else {
-            JsonArray jsonarray = new JsonArray();
-            for (IFluidList list : this.values) {
-                jsonarray.add(list.serialize());
+            JsonArray array = new JsonArray();
+            for (IFluidList list : values) {
+                array.add(list.serialize());
             }
-            return jsonarray;
+            entries = array;
         }
+
+        if (amount <= 0 && tag == null) {
+            return entries;
+        }
+        JsonObject json = new JsonObject();
+        json.add("value", entries);
+        if (amount > 0) {
+            json.addProperty("amount", amount);
+        }
+        if (tag != null) {
+            json.addProperty("nbt", tag.toString());
+        }
+        return json;
     }
 
     public boolean isEmpty() {
@@ -143,11 +167,11 @@ public class FluidIngredient implements Predicate<FluidStack> {
         return fromValues(Stream.of(new FluidIngredient.TagList(tagIn, amount)));
     }
 
-    public static FluidIngredient fromNetwork(FriendlyByteBuf buffer) {
+    public static FluidIngredient fromNetwork(RegistryFriendlyByteBuf buffer) {
 
         int i = buffer.readVarInt();
         int amount = buffer.readVarInt();
-        return fromValues(Stream.generate(() -> new SingleFluidList(buffer.readFluidStack())).limit(i)).setAmount(amount);
+        return fromValues(Stream.generate(() -> new SingleFluidList(FluidStack.OPTIONAL_STREAM_CODEC.decode(buffer))).limit(i)).setAmount(amount);
     }
 
     public static FluidIngredient fromJson(@Nullable JsonElement jsonElement) {
@@ -175,8 +199,8 @@ public class FluidIngredient implements Predicate<FluidStack> {
         if (jsonObject.has("fluid") && jsonObject.has("fluid_tag")) {
             throw new JsonParseException("A fluid ingredient entry is either a fluid tag or a fluid, not both");
         } else if (jsonObject.has("fluid")) {
-            ResourceLocation resourcelocation1 = new ResourceLocation(GsonHelper.getAsString(jsonObject, "fluid"));
-            Fluid fluid = BuiltInRegistries.FLUID.get(resourcelocation1);
+            ResourceLocation resourcelocation1 = ResourceLocation.parse(GsonHelper.getAsString(jsonObject, "fluid"));
+            Fluid fluid = BuiltInRegistries.FLUID.getOptional(resourcelocation1).orElse(null);
             if (fluid == null) {
                 throw new JsonSyntaxException("Unknown fluid '" + resourcelocation1 + "'");
             }
@@ -186,9 +210,14 @@ public class FluidIngredient implements Predicate<FluidStack> {
             } else if (jsonObject.has("count")) {
                 amount = jsonObject.get("count").getAsInt();
             }
-            return new FluidIngredient.SingleFluidList(new FluidStack(fluid, amount));
+            FluidStack stack = new FluidStack(fluid, amount);
+            if (jsonObject.has("components")) {
+                var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+                stack.applyComponents(DataComponentPatch.CODEC.parse(ops, jsonObject.get("components")).getOrThrow());
+            }
+            return new FluidIngredient.SingleFluidList(stack);
         } else if (jsonObject.has("fluid_tag")) {
-            ResourceLocation resourcelocation = new ResourceLocation(GsonHelper.getAsString(jsonObject, "fluid_tag"));
+            ResourceLocation resourcelocation = ResourceLocation.parse(GsonHelper.getAsString(jsonObject, "fluid_tag"));
             TagKey<Fluid> key = FluidTags.create(resourcelocation);
             int amount = FluidType.BUCKET_VOLUME;
             if (jsonObject.has("amount")) {
@@ -216,7 +245,7 @@ public class FluidIngredient implements Predicate<FluidStack> {
 
         public SingleFluidList(FluidStack fluid) {
 
-            this.fluid = fluid;
+            this.fluid = fluid.copy();
         }
 
         public Collection<FluidStack> getFluids() {
@@ -229,6 +258,10 @@ public class FluidIngredient implements Predicate<FluidStack> {
             JsonObject jsonobject = new JsonObject();
             jsonobject.addProperty("fluid", BuiltInRegistries.FLUID.getKey(this.fluid.getFluid()).toString());
             jsonobject.addProperty("amount", this.fluid.getAmount());
+            if (!fluid.getComponentsPatch().isEmpty()) {
+                var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+                jsonobject.add("components", DataComponentPatch.CODEC.encodeStart(ops, fluid.getComponentsPatch()).getOrThrow());
+            }
             return jsonobject;
         }
 

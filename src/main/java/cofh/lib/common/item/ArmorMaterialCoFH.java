@@ -1,14 +1,18 @@
 package cofh.lib.common.item;
 
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.LazyLoadedValue;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.crafting.Ingredient;
 
+import java.util.EnumMap;
+import java.util.List;
 import java.util.function.Supplier;
 
-public class ArmorMaterialCoFH implements ArmorMaterial {
+public class ArmorMaterialCoFH {
 
     protected static final int[] MAX_DAMAGE_ARRAY = new int[]{13, 15, 16, 11};
     protected final String name;
@@ -33,52 +37,58 @@ public class ArmorMaterialCoFH implements ArmorMaterial {
     }
 
     // region ArmorMaterial
-    @Override
     public int getDurabilityForType(ArmorItem.Type pType) {
 
-        return MAX_DAMAGE_ARRAY[pType.ordinal()] * this.maxDamageFactor;
+        return pType.getDurability(maxDamageFactor);
     }
 
-    @Override
     public int getDefenseForType(ArmorItem.Type pType) {
 
-        return this.damageReductionAmountArray[pType.ordinal()];
+        return this.damageReductionAmountArray[pType.getSlot().getIndex()];
     }
 
-    @Override
     public int getEnchantmentValue() {
 
         return this.enchantability;
     }
 
-    @Override
     public SoundEvent getEquipSound() {
 
         return this.soundEvent;
     }
 
-    @Override
     public Ingredient getRepairIngredient() {
 
         return this.repairMaterial.get();
     }
 
-    @Override
     public String getName() {
 
         return this.name;
     }
 
-    @Override
     public float getToughness() {
 
         return this.toughness;
     }
 
-    @Override
     public float getKnockbackResistance() {
 
         return this.knockbackResistance;
     }
+    public Holder<ArmorMaterial> asMaterial(boolean dyeable) {
+
+        var defense = new EnumMap<ArmorItem.Type, Integer>(ArmorItem.Type.class);
+        for (var type : ArmorItem.Type.values()) {
+            defense.put(type, type == ArmorItem.Type.BODY ? 0 : getDefenseForType(type));
+        }
+        var texture = ResourceLocation.parse(name);
+        var layers = dyeable
+                ? List.of(new ArmorMaterial.Layer(texture, "", true), new ArmorMaterial.Layer(texture, "_overlay", false))
+                : List.of(new ArmorMaterial.Layer(texture));
+        return Holder.direct(new ArmorMaterial(defense, enchantability, Holder.direct(soundEvent),
+                repairMaterial::get, layers, toughness, knockbackResistance));
+    }
+
     // endregion
 }

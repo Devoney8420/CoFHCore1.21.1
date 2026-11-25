@@ -2,6 +2,7 @@ package cofh.lib.util.helpers;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.Item;
@@ -68,7 +69,7 @@ public final class StringHelper {
         Item item = stack.getItem();
         MutableComponent name = item.getName(stack).copy();
 
-        switch (item.getRarity(stack)) {
+        switch (stack.getRarity()) {
             case UNCOMMON -> name.withStyle(ChatFormatting.YELLOW);
             case RARE -> name.withStyle(ChatFormatting.AQUA);
             case EPIC -> name.withStyle(ChatFormatting.LIGHT_PURPLE);
@@ -114,14 +115,14 @@ public final class StringHelper {
     //        return chat;
     //    }
 
-    public static String toJSON(Component chatComponent) {
+    public static String toJSON(Component chatComponent, HolderLookup.Provider registries) {
 
-        return Component.Serializer.toJson(chatComponent);
+        return Component.Serializer.toJson(chatComponent, registries);
     }
 
-    public static MutableComponent fromJSON(String string) {
+    public static MutableComponent fromJSON(String string, HolderLookup.Provider registries) {
 
-        return Component.Serializer.fromJsonLenient(string);
+        return Component.Serializer.fromJsonLenient(string, registries);
     }
 
     public static MutableComponent getEmptyLine() {

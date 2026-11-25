@@ -1,13 +1,14 @@
 package cofh.core.util.filter;
 
 import cofh.core.util.helpers.FilterHelper;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.item.ItemStack;
 
 public interface IFilterableItem {
 
-    IFilter getFilter(ItemStack stack);
+    IFilter getFilter(ItemStack stack, HolderLookup.Provider registries);
 
     void onFilterChanged(ItemStack stack);
 
@@ -26,7 +27,7 @@ public interface IFilterableItem {
 
     default boolean openFilterGui(ServerPlayer player, ItemStack stack) {
 
-        if (FilterHelper.hasFilter(stack) && getFilter(stack) instanceof MenuProvider filter) {
+        if (FilterHelper.hasFilter(stack) && getFilter(stack, player.registryAccess()) instanceof MenuProvider filter) {
             FilterHelper.openItemScreen(player, filter);
             return true;
         }

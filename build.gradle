@@ -5,12 +5,12 @@ plugins {
     id 'com.matthewprenger.cursegradle' version '1.4.0'
     id 'com.modrinth.minotaur' version "2.+"
 
-    id 'net.neoforged.gradle.userdev' version '7.0.97'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(java_version.toInteger())
     }
     withSourcesJar()
     // withJavadocJar()
@@ -25,11 +25,29 @@ base {
 
 def buildVersion = "${mod_version}." + (System.getenv("BUILD_NUMBER") ?: '0')
 version = "${mc_version}-${buildVersion}"
-println "Starting build of ${archivesBaseName}, Version: ${mod_version}"
+println "Starting build of ${base.archivesName.get()}, Version: ${mod_version}"
 println "Using NeoForge: ${neo_version}, for Minecraft: ${mc_version}"
 
-minecraft {
-    accessTransformers.file file("src/main/resources/META-INF/accesstransformer.cfg")
+neoForge {
+    version = neo_version
+
+    runs {
+        client { client() }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        data {
+            data()
+            programArguments.addAll '--mod', mod_id, '--all', '--output',
+                    file('src/main/generated').absolutePath, '--existing',
+                    file('src/main/resources').absolutePath
+        }
+    }
+
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
 }
 
 if (System.getenv('CURSEFORGE_KEY') || project.hasProperty('curseforgeKey')) {
@@ -67,11 +85,10 @@ if (System.getenv('MODRINTH_TOKEN') || project.hasProperty('modrinthToken')) {
 }
 
 processResources {
-    filesMatching('META-INF/mods.toml') {
-        expand 'file': ['jarVersion': mod_version],
-                'mc_version': mc_version,
-                'neo_version': neo_version,
-                'lang_version': neo_version.split('\\.')[0]
+    def metadata = [mod_version: mod_version, mc_version: mc_version, neo_version: neo_version]
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
     }
 }
 
@@ -83,15 +100,18 @@ repositories {
 }
 
 dependencies {
-    implementation("net.neoforged:neoforge:${neo_version}")
-
     implementation("mezz.jei:jei-${mc_version}-neoforge:${jei_version}") {
         transitive false
     }
+    runtimeOnly("net.mezzdev.config:mezz_config-${mc_version}-neoforge:0.7.1")
 
     implementation("top.theillusivec4.curios:curios-neoforge:${curios_version}") {
         transitive false
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 def commonManifest = {
@@ -102,8 +122,7 @@ def commonManifest = {
             'Implementation-Title'    : "${mod_id}",
             'Implementation-Vendor'   : 'Team CoFH',
             'Implementation-Version'  : "${mod_version}",
-            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-            'MixinConfigs'            : 'mixins.cofhcore.json'
+            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
     ])
 }
 
@@ -150,14 +169,14 @@ publishing {
     publications {
         mod(MavenPublication) {
             groupId project.group
-            artifactId project.archivesBaseName
+            artifactId project.base.archivesName.get()
             version project.version
             artifact jar
             artifact sourcesJar
 
             pom {
-                name = archivesBaseName
-                description = archivesBaseName
+                name = project.base.archivesName.get()
+                description = project.base.archivesName.get()
                 url = "https://github.com/CoFH/${project.name}"
                 scm {
                     url = "https://github.com/CoFH/${project.name}"

@@ -1,11 +1,8 @@
 package cofh.lib.common.block;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.stats.Stats;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
@@ -47,10 +44,10 @@ public class CakeBlockCoFH extends CakeBlock {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level worldIn, BlockPos pos, Player player, InteractionHand handIn, BlockHitResult hit) {
+    protected InteractionResult useWithoutItem(BlockState state, Level worldIn, BlockPos pos, Player player, BlockHitResult hit) {
 
         if (worldIn.isClientSide) {
-            ItemStack stack = player.getItemInHand(handIn);
+            ItemStack stack = player.getMainHandItem();
             if (this.eatPiece(worldIn, pos, state, player).consumesAction()) {
                 return InteractionResult.SUCCESS;
             }
@@ -67,11 +64,11 @@ public class CakeBlockCoFH extends CakeBlock {
             return InteractionResult.PASS;
         } else {
             player.awardStat(Stats.EAT_CAKE_SLICE);
-            player.getFoodData().eat(food.getNutrition(), food.getSaturationModifier());
+            player.getFoodData().eat(food);
 
-            for (Pair<MobEffectInstance, Float> pair : this.food.getEffects()) {
-                if (!world.isClientSide && pair.getFirst() != null && world.random.nextFloat() < pair.getSecond()) {
-                    player.addEffect(new MobEffectInstance(pair.getFirst()));
+            for (var possibleEffect : food.effects()) {
+                if (!world.isClientSide && possibleEffect.effect() != null && world.random.nextFloat() < possibleEffect.probability()) {
+                    player.addEffect(possibleEffect.effect());
                 }
             }
             int i = state.getValue(BITES);

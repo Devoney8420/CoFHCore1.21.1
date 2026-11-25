@@ -1,28 +1,23 @@
 package cofh.core.common.entity;
 
+import cofh.core.init.CoreEnchantments;
+import cofh.lib.util.helpers.EnchantmentData;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 
-import java.util.Map;
 import java.util.function.Supplier;
-
-import static cofh.core.util.references.CoreIDs.ID_HOLDING;
-import static cofh.lib.util.Utils.getEnchantment;
-import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
-import static cofh.lib.util.constants.NBTTags.TAG_ENCHANTMENTS;
-import static net.minecraft.nbt.Tag.TAG_COMPOUND;
 
 public class BoatCoFH extends Boat implements IOnPlaced {
 
-    protected ListTag enchantments = new ListTag();
+    protected ItemEnchantments enchantments = ItemEnchantments.EMPTY;
 
     public BoatCoFH(EntityType<? extends Boat> type, Level worldIn) {
 
@@ -40,23 +35,22 @@ public class BoatCoFH extends Boat implements IOnPlaced {
 
     public BoatCoFH onPlaced(ItemStack stack) {
 
-        this.enchantments = stack.getEnchantmentTags();
+        this.enchantments = stack.getEnchantments();
         return this;
     }
 
-    protected float getHoldingMod(Map<Enchantment, Integer> enchantmentMap) {
+    protected float getHoldingMod(ItemEnchantments enchantments) {
 
-        int holding = enchantmentMap.getOrDefault(getEnchantment(ID_COFH_CORE, ID_HOLDING), 0);
-        return 1 + holding / 2F;
+        return CoreEnchantments.getHoldingModifier(enchantments);
     }
 
     public ItemStack createItemStackTag(ItemStack stack) {
 
         if (this.hasCustomName()) {
-            stack.setHoverName(this.getCustomName());
+            stack.set(DataComponents.CUSTOM_NAME, this.getCustomName());
         }
         if (!this.enchantments.isEmpty()) {
-            stack.addTagElement(TAG_ENCHANTMENTS, enchantments);
+            stack.set(DataComponents.ENCHANTMENTS, enchantments);
         }
         return stack;
     }
@@ -66,7 +60,7 @@ public class BoatCoFH extends Boat implements IOnPlaced {
 
         super.readAdditionalSaveData(compound);
 
-        enchantments = compound.getList(TAG_ENCHANTMENTS, TAG_COMPOUND);
+        enchantments = EnchantmentData.read(registryAccess(), compound);
     }
 
     @Override
@@ -74,7 +68,7 @@ public class BoatCoFH extends Boat implements IOnPlaced {
 
         super.addAdditionalSaveData(compound);
 
-        compound.put(TAG_ENCHANTMENTS, enchantments);
+        EnchantmentData.write(registryAccess(), compound, enchantments);
     }
 
     @Override

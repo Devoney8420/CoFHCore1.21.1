@@ -1,6 +1,7 @@
 package cofh.lib.util;
 
 import com.mojang.authlib.GameProfile;
+import net.minecraft.core.HolderLookup;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -68,7 +69,7 @@ public class SocialUtils {
 
         }
 
-        FriendData(CompoundTag nbt) {
+        FriendData(CompoundTag nbt, HolderLookup.Provider registries) {
 
             for (String player : nbt.getAllKeys()) {
                 ListTag list = nbt.getList(player, TAG_COMPOUND);
@@ -143,7 +144,7 @@ public class SocialUtils {
         }
 
         @Override
-        public CompoundTag save(CompoundTag nbt) {
+        public CompoundTag save(CompoundTag nbt, HolderLookup.Provider registries) {
 
             for (Map.Entry<String, Set<GameProfile>> friendList : friendLists.entrySet()) {
                 ListTag list = new ListTag();

@@ -1,22 +1,20 @@
 package cofh.core.common.config;
 
 import cofh.core.util.ProxyUtils;
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import com.electronwill.nightconfig.core.io.WritingMode;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
-import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public class ConfigManager {
+
+    private ModContainer owner;
 
     protected List<IBaseConfig> commonSubConfigs = new ArrayList<>();
     protected List<IBaseConfig> serverSubConfigs = new ArrayList<>();
@@ -37,6 +35,14 @@ public class ConfigManager {
 
     public ConfigManager register(IEventBus bus) {
 
+        return register(ModLoadingContext.get().getActiveContainer(), bus);
+    }
+
+    public synchronized ConfigManager register(ModContainer container, IEventBus bus) {
+
+        if (owner == null) {
+            owner = container;
+        }
         bus.register(this);
         return this;
     }
@@ -64,26 +70,9 @@ public class ConfigManager {
         if (!commonInit) {
             genCommonConfig();
             commonSpec = commonConfig.build();
-            ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, commonSpec);
             commonInit = true;
-
-            String configName = String.format(Locale.ROOT, "%s-%s.toml",
-                    ModLoadingContext.get().getActiveContainer().getModId(), ModConfig.Type.COMMON.extension());
-            loadConfig(commonSpec, FMLPaths.CONFIGDIR.get().resolve(configName));
+            owner.registerConfig(ModConfig.Type.STARTUP, commonSpec, owner.getModId() + "-common.toml");
         }
-    }
-
-    public static void loadConfig(ModConfigSpec spec, Path path) {
-
-        final CommentedFileConfig configData = CommentedFileConfig.builder(path)
-                .sync()
-                .preserveInsertionOrder()
-                .autosave()
-                .writingMode(WritingMode.REPLACE)
-                .build();
-
-        configData.load();
-        spec.setConfig(configData);
     }
 
     /**
@@ -94,7 +83,7 @@ public class ConfigManager {
         if (ProxyUtils.isClient() && !clientInit) {
             genClientConfig();
             clientSpec = clientConfig.build();
-            ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, clientSpec);
+            owner.registerConfig(ModConfig.Type.CLIENT, clientSpec);
             clientInit = true;
         }
     }
@@ -107,7 +96,7 @@ public class ConfigManager {
         if (!serverInit) {
             genServerConfig();
             serverSpec = serverConfig.build();
-            ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, serverSpec);
+            owner.registerConfig(ModConfig.Type.SERVER, serverSpec);
             serverInit = true;
         }
     }
@@ -172,10 +161,16 @@ public class ConfigManager {
     @SubscribeEvent
     public void configRefresh(ModConfigEvent event) {
 
-        switch (event.getConfig().getType()) {
-            case COMMON -> refreshCommonConfig();
-            case CLIENT -> refreshClientConfig();
-            case SERVER -> refreshServerConfig();
+        if (event instanceof ModConfigEvent.Unloading) {
+            return;
+        }
+        var spec = event.getConfig().getSpec();
+        if (spec == commonSpec) {
+            refreshCommonConfig();
+        } else if (spec == clientSpec) {
+            refreshClientConfig();
+        } else if (spec == serverSpec) {
+            refreshServerConfig();
         }
     }
     // endregion

@@ -5,16 +5,22 @@ import cofh.lib.api.control.ISecurable.AccessMode;
 import com.google.common.base.Strings;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.OldUsersConverter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.UUID;
+import java.util.function.Consumer;
+
+import static net.minecraft.nbt.Tag.TAG_COMPOUND;
 
 import static cofh.lib.util.constants.NBTTags.*;
 import static cofh.lib.util.helpers.StringHelper.localize;
@@ -85,7 +91,11 @@ public final class SecurityHelper {
     // region ITEM HELPERS
     public static void createSecurityTag(ItemStack stack) {
 
-        stack.getOrCreateTagElement(TAG_SECURITY);
+        CustomData.update(securityComponent(stack), stack, root -> {
+            if (!root.contains(TAG_SECURITY, TAG_COMPOUND)) {
+                root.put(TAG_SECURITY, new CompoundTag());
+            }
+        });
     }
 
     public static boolean isItemClaimable(ItemStack stack) {
@@ -105,11 +115,12 @@ public final class SecurityHelper {
 
     public static CompoundTag getSecurityTag(ItemStack stack) {
 
-        CompoundTag nbt = stack.getTagElement(TAG_BLOCK_ENTITY);
-        if (nbt != null) {
-            return nbt.contains(TAG_SECURITY) ? nbt.getCompound(TAG_SECURITY) : null;
+        CustomData data = stack.get(securityComponent(stack));
+        if (data == null) {
+            return null;
         }
-        return stack.getTagElement(TAG_SECURITY);
+        CompoundTag root = data.copyTag();
+        return root.contains(TAG_SECURITY, TAG_COMPOUND) ? root.getCompound(TAG_SECURITY) : null;
     }
 
     public static boolean hasSecurity(ItemStack stack) {
@@ -119,18 +130,28 @@ public final class SecurityHelper {
 
     public static void setAccess(ItemStack stack, AccessMode access) {
 
-        CompoundTag secureTag = getSecurityTag(stack);
-        if (secureTag != null) {
-            secureTag.putByte(TAG_SEC_ACCESS, (byte) access.ordinal());
-        }
+        updateSecurityTag(stack, tag -> tag.putByte(TAG_SEC_ACCESS, (byte) access.ordinal()));
     }
 
     public static void setOwner(ItemStack stack, GameProfile profile) {
 
-        CompoundTag secureTag = getSecurityTag(stack);
-        if (secureTag != null) {
-            secureTag.putString(TAG_SEC_OWNER_UUID, profile.getId().toString());
-            secureTag.putString(TAG_SEC_OWNER_NAME, profile.getName());
+        updateSecurityTag(stack, tag -> {
+            tag.putString(TAG_SEC_OWNER_UUID, profile.getId().toString());
+            tag.putString(TAG_SEC_OWNER_NAME, profile.getName());
+        });
+    }
+
+    private static DataComponentType<CustomData> securityComponent(ItemStack stack) {
+
+        return stack.has(DataComponents.BLOCK_ENTITY_DATA) ? DataComponents.BLOCK_ENTITY_DATA : DataComponents.CUSTOM_DATA;
+    }
+
+    private static void updateSecurityTag(ItemStack stack, Consumer<CompoundTag> update) {
+
+        DataComponentType<CustomData> component = securityComponent(stack);
+        CustomData data = stack.get(component);
+        if (data != null && data.contains(TAG_SECURITY)) {
+            CustomData.update(component, stack, root -> update.accept(root.getCompound(TAG_SECURITY)));
         }
     }
 

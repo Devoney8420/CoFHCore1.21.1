@@ -1,10 +1,10 @@
 package cofh.lib.common.item;
 
+import cofh.core.util.helpers.ArcheryHelper;
 import cofh.lib.api.item.ICoFHItem;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Position;
-import net.minecraft.core.dispenser.AbstractProjectileDispenseBehavior;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ArrowItem;
@@ -25,7 +25,7 @@ public class ArrowItemCoFH extends ArrowItem implements ICoFHItem {
         super(builder);
         this.factory = factory;
 
-        DispenserBlock.registerBehavior(this, DISPENSER_BEHAVIOR);
+        DispenserBlock.registerProjectileBehavior(this);
     }
 
     public ArrowItemCoFH setInfinitySupport(boolean infinitySupport) {
@@ -35,15 +35,15 @@ public class ArrowItemCoFH extends ArrowItem implements ICoFHItem {
     }
 
     @Override
-    public AbstractArrow createArrow(Level worldIn, ItemStack stack, LivingEntity shooter) {
+    public AbstractArrow createArrow(Level worldIn, ItemStack stack, LivingEntity shooter, ItemStack weapon) {
 
-        return factory.createArrow(worldIn, shooter);
+        return ArcheryHelper.applyWeaponToArrow(worldIn, factory.createArrow(worldIn, shooter), weapon);
     }
 
     @Override
-    public boolean isInfinite(ItemStack stack, ItemStack bow, Player player) {
+    public boolean isInfinite(ItemStack stack, ItemStack bow, LivingEntity player) {
 
-        return infinitySupport && getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, bow) > 0 || super.isInfinite(stack, bow, player);
+        return infinitySupport && getItemEnchantmentLevel(Enchantments.INFINITY, bow) > 0 || super.isInfinite(stack, bow, player);
     }
 
     // region DISPLAY
@@ -74,16 +74,13 @@ public class ArrowItemCoFH extends ArrowItem implements ICoFHItem {
     // endregion
 
     // region DISPENSER BEHAVIOR
-    private static final AbstractProjectileDispenseBehavior DISPENSER_BEHAVIOR = new AbstractProjectileDispenseBehavior() {
+    @Override
+    public Projectile asProjectile(Level worldIn, Position position, ItemStack stackIn, Direction direction) {
 
-        @Override
-        public Projectile getProjectile(Level worldIn, Position position, ItemStack stackIn) {
-
-            ArrowItemCoFH arrowItem = ((ArrowItemCoFH) stackIn.getItem());
-            AbstractArrow arrow = arrowItem.factory.createArrow(worldIn, position.x(), position.y(), position.z());
-            arrow.pickup = AbstractArrow.Pickup.ALLOWED;
-            return arrow;
-        }
-    };
+        ArrowItemCoFH arrowItem = ((ArrowItemCoFH) stackIn.getItem());
+        AbstractArrow arrow = arrowItem.factory.createArrow(worldIn, position.x(), position.y(), position.z());
+        arrow.pickup = AbstractArrow.Pickup.ALLOWED;
+        return arrow;
+    }
     // endregion
 }

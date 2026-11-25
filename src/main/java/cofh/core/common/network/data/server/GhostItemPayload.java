@@ -1,6 +1,7 @@
 package cofh.core.common.network.data.server;
 
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -9,25 +10,26 @@ import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 
 public record GhostItemPayload(int slotNumber, ItemStack stack, int count) implements CustomPacketPayload {
 
-    public static final ResourceLocation ID = new ResourceLocation(ID_COFH_CORE, "ghost_item_packet");
+    public static final Type<GhostItemPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "ghost_item_packet"));
 
-    public GhostItemPayload(final FriendlyByteBuf buf) {
+    public static final StreamCodec<RegistryFriendlyByteBuf, GhostItemPayload> STREAM_CODEC = StreamCodec.ofMember(GhostItemPayload::write, GhostItemPayload::new);
 
-        this(buf.readInt(), buf.readItem(), buf.readInt());
+    public GhostItemPayload(final RegistryFriendlyByteBuf buf) {
+
+        this(buf.readInt(), ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readInt());
     }
 
-    @Override
-    public void write(FriendlyByteBuf buf) {
+    private void write(RegistryFriendlyByteBuf buf) {
 
         buf.writeInt(slotNumber);
-        buf.writeItem(stack);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, stack);
         buf.writeInt(count);
     }
 
     @Override
-    public ResourceLocation id() {
+    public Type<GhostItemPayload> type() {
 
-        return ID;
+        return TYPE;
     }
 
 }

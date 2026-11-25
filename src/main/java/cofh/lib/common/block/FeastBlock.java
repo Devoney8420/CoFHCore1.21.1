@@ -1,12 +1,9 @@
 package cofh.lib.common.block;
 
 import cofh.lib.util.helpers.MathHelper;
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
@@ -81,10 +78,10 @@ public class FeastBlock extends DirectionalBlock4Way {
             if (takeServing) {
                 player.addItem(servItem);
             } else {
-                player.getFoodData().eat(food.getNutrition(), food.getSaturationModifier());
-                for (Pair<MobEffectInstance, Float> pair : this.food.getEffects()) {
-                    if (!world.isClientSide && pair.getFirst() != null && world.random.nextFloat() < pair.getSecond()) {
-                        player.addEffect(new MobEffectInstance(pair.getFirst()));
+                player.getFoodData().eat(food);
+                for (var possibleEffect : food.effects()) {
+                    if (!world.isClientSide && possibleEffect.effect() != null && world.random.nextFloat() < possibleEffect.probability()) {
+                        player.addEffect(possibleEffect.effect());
                     }
                 }
             }
@@ -99,10 +96,10 @@ public class FeastBlock extends DirectionalBlock4Way {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level worldIn, BlockPos pos, Player player, InteractionHand handIn, BlockHitResult hit) {
+    protected InteractionResult useWithoutItem(BlockState state, Level worldIn, BlockPos pos, Player player, BlockHitResult hit) {
 
         if (worldIn.isClientSide) {
-            ItemStack stack = player.getItemInHand(handIn);
+            ItemStack stack = player.getMainHandItem();
             if (this.serve(worldIn, pos, state, player).consumesAction()) {
                 return InteractionResult.SUCCESS;
             }
@@ -151,7 +148,7 @@ public class FeastBlock extends DirectionalBlock4Way {
     //    }
 
     @Override
-    public boolean isPathfindable(BlockState stateIn, BlockGetter worldIn, BlockPos pos, PathComputationType type) {
+    public boolean isPathfindable(BlockState stateIn, PathComputationType type) {
 
         return false;
     }

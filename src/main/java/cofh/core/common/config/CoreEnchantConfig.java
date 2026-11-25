@@ -1,22 +1,15 @@
 package cofh.core.common.config;
 
-import cofh.lib.common.enchantment.EnchantmentCoFH;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.function.Supplier;
 
-import static cofh.core.CoFHCore.ENCHANTMENTS;
-import static cofh.core.util.references.CoreIDs.ID_HOLDING;
-import static cofh.lib.util.Constants.MAX_ENCHANT_LEVEL;
 import static cofh.lib.util.Constants.TRUE;
 
 public class CoreEnchantConfig implements IBaseConfig {
 
     @Override
     public void apply(ModConfigSpec.Builder builder) {
-
-        String treasure = "This sets whether or not the Enchantment is considered a 'treasure' enchantment.";
-        String level = "This option adjusts the maximum allowable level for the Enchantment.";
 
         builder.push("Enchantments");
 
@@ -30,14 +23,8 @@ public class CoreEnchantConfig implements IBaseConfig {
 
         builder.push("Holding");
         enableHolding = builder
-                .comment("If TRUE, the Holding Enchantment is available for various Storage Items and Blocks.")
+                .comment("Apply the Holding storage capacity bonus. Its maximum level and acquisition are defined by the enchantment datapack and tags.")
                 .define("Enable", true);
-        treasureHolding = builder
-                .comment(treasure)
-                .define("Treasure", false);
-        levelHolding = builder
-                .comment(level)
-                .defineInRange("Max Level", 4, 1, MAX_ENCHANT_LEVEL);
         builder.pop();
 
         builder.pop();
@@ -46,11 +33,7 @@ public class CoreEnchantConfig implements IBaseConfig {
     @Override
     public void refresh() {
 
-        if (ENCHANTMENTS.get(ID_HOLDING) instanceof EnchantmentCoFH enc) {
-            enc.setEnable(enableHolding.get());
-            enc.setTreasureEnchantment(treasureHolding.get());
-            enc.setMaxLevel(levelHolding.get());
-        }
+        holdingEnabled = enableHolding.get();
     }
 
     public static boolean improvedFeatherFalling() {
@@ -63,11 +46,15 @@ public class CoreEnchantConfig implements IBaseConfig {
         return improvedMending.get();
     }
 
+    public static boolean holdingEnabled() {
+
+        return holdingEnabled;
+    }
+
+    private static volatile boolean holdingEnabled = true;
     private static Supplier<Boolean> improvedFeatherFalling = TRUE;
     private static Supplier<Boolean> improvedMending = TRUE;
 
     private Supplier<Boolean> enableHolding;
-    private Supplier<Boolean> treasureHolding;
-    private Supplier<Integer> levelHolding;
 
 }

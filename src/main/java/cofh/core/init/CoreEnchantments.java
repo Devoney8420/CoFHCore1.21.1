@@ -1,45 +1,41 @@
 package cofh.core.init;
 
-import cofh.core.common.enchantment.HoldingEnchantment;
-import cofh.lib.common.enchantment.EnchantmentCoFH;
-import net.minecraft.world.item.*;
+import cofh.core.common.config.CoreEnchantConfig;
+import cofh.lib.util.Utils;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentCategory;
-import net.neoforged.neoforge.registries.DeferredHolder;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
-import static cofh.core.CoFHCore.ENCHANTMENTS;
 import static cofh.core.util.references.CoreIDs.ID_HOLDING;
+import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 
-public class CoreEnchantments {
+public final class CoreEnchantments {
+
+    public static final ResourceKey<Enchantment> HOLDING =
+            ResourceKey.create(Registries.ENCHANTMENT, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, ID_HOLDING));
 
     private CoreEnchantments() {
 
     }
 
-    public static void register() {
+    public static int getHoldingLevel(ItemStack stack) {
 
-        Types.register();
+        return CoreEnchantConfig.holdingEnabled() ? Utils.getItemEnchantmentLevel(HOLDING, stack) : 0;
     }
 
-    public static class Types {
+    public static float getHoldingModifier(ItemEnchantments enchantments) {
 
-        public static void register() {
-
-            ENCHANTABLE = EnchantmentCategory.create("ENCHANTABLE", (item -> item.getEnchantmentValue() > 0));
-            HOE = EnchantmentCategory.create("HOE", (item -> item instanceof HoeItem));
-            PICKAXE_OR_SHOVEL = EnchantmentCategory.create("PICKAXE_OR_SHOVEL", (item -> item instanceof PickaxeItem || item instanceof ShovelItem));
-            SWORD_OR_AXE = EnchantmentCategory.create("SWORD_OR_AXE", (item -> item instanceof SwordItem || item instanceof AxeItem));
-            SWORD_OR_AXE_OR_CROSSBOW = EnchantmentCategory.create("SWORD_OR_AXE_OR_CROSSBOW", (item -> item instanceof SwordItem || item instanceof AxeItem || item instanceof CrossbowItem));
+        if (CoreEnchantConfig.holdingEnabled()) {
+            for (Holder<Enchantment> enchantment : enchantments.keySet()) {
+                if (enchantment.is(HOLDING)) {
+                    return 1 + enchantments.getLevel(enchantment) / 2.0F;
+                }
+            }
         }
-
-        public static EnchantmentCategory ENCHANTABLE;
-        public static EnchantmentCategory HOE;
-        public static EnchantmentCategory PICKAXE_OR_SHOVEL;
-        public static EnchantmentCategory SWORD_OR_AXE;
-        public static EnchantmentCategory SWORD_OR_AXE_OR_CROSSBOW;
-
+        return 1.0F;
     }
-
-    public static final DeferredHolder<Enchantment, EnchantmentCoFH> HOLDING = ENCHANTMENTS.register(ID_HOLDING, HoldingEnchantment::new);
-
 }

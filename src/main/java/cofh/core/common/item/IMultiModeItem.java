@@ -1,8 +1,9 @@
 package cofh.core.common.item;
 
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import static cofh.lib.util.constants.NBTTags.TAG_MODE;
 
@@ -14,17 +15,12 @@ import static cofh.lib.util.constants.NBTTags.TAG_MODE;
  */
 public interface IMultiModeItem {
 
-    default CompoundTag getOrCreateModeTag(ItemStack stack) {
-
-        return stack.getOrCreateTag();
-    }
-
     /**
      * Get the current mode of an item.
      */
     default int getMode(ItemStack stack) {
 
-        return getOrCreateModeTag(stack).getInt(TAG_MODE);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt(TAG_MODE);
     }
 
     /**
@@ -39,8 +35,8 @@ public interface IMultiModeItem {
         if (getNumModes(stack) <= 1) {
             mode = 0;
         }
-        if (mode < getNumModes(stack)) {
-            getOrCreateModeTag(stack).putInt(TAG_MODE, mode);
+        if (mode >= 0 && mode < getNumModes(stack)) {
+            writeMode(stack, mode);
             return true;
         }
         return false;
@@ -59,7 +55,7 @@ public interface IMultiModeItem {
         if (curMode >= getNumModes(stack)) {
             curMode = 0;
         }
-        getOrCreateModeTag(stack).putInt(TAG_MODE, curMode);
+        writeMode(stack, curMode);
         return true;
     }
 
@@ -77,8 +73,13 @@ public interface IMultiModeItem {
         if (curMode < 0) {
             curMode = getNumModes(stack) - 1;
         }
-        getOrCreateModeTag(stack).putInt(TAG_MODE, curMode);
+        writeMode(stack, curMode);
         return true;
+    }
+
+    private static void writeMode(ItemStack stack, int mode) {
+
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, nbt -> nbt.putInt(TAG_MODE, mode));
     }
 
     /**

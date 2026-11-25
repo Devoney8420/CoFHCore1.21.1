@@ -1,13 +1,16 @@
 package cofh.core.util.filter;
 
 import cofh.core.util.helpers.FluidHelper;
+import cofh.lib.util.helpers.StackData;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -81,8 +84,9 @@ public class BaseFluidFilter implements IFilter, IFilterOptions {
     }
 
     @Override
-    public IFilter read(CompoundTag nbt) {
+    public IFilter read(HolderLookup.Provider registries, CompoundTag nbt) {
 
+        Collections.fill(fluids, FluidStack.EMPTY);
         CompoundTag subTag = nbt.getCompound(TAG_FILTER);
         //        int size = subTag.getInt(TAG_TANKS);
         //        if (size > 0) {
@@ -96,16 +100,17 @@ public class BaseFluidFilter implements IFilter, IFilterOptions {
             CompoundTag tankTag = list.getCompound(i);
             int tank = tankTag.getByte(TAG_TANK);
             if (tank >= 0 && tank < fluids.size()) {
-                fluids.set(tank, FluidStack.loadFluidStackFromNBT(tankTag));
+                fluids.set(tank, StackData.readFluid(registries, tankTag));
             }
         }
         allowList = subTag.getBoolean(TAG_FILTER_OPT_LIST);
         checkNBT = subTag.getBoolean(TAG_FILTER_OPT_NBT);
+        reset();
         return this;
     }
 
     @Override
-    public CompoundTag write(CompoundTag nbt) {
+    public CompoundTag write(HolderLookup.Provider registries, CompoundTag nbt) {
 
         CompoundTag subTag = new CompoundTag();
         ListTag list = new ListTag();
@@ -113,7 +118,7 @@ public class BaseFluidFilter implements IFilter, IFilterOptions {
             if (!fluids.get(i).isEmpty()) {
                 CompoundTag tankTag = new CompoundTag();
                 tankTag.putByte(TAG_TANK, (byte) i);
-                fluids.get(i).writeToNBT(tankTag);
+                StackData.writeFluid(registries, fluids.get(i), tankTag);
                 list.add(tankTag);
             }
         }

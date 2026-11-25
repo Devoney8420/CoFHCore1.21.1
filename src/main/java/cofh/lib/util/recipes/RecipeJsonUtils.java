@@ -3,11 +3,15 @@ package cofh.lib.util.recipes;
 import cofh.lib.common.block.BlockIngredient;
 import cofh.lib.common.fluid.FluidIngredient;
 import cofh.lib.util.crafting.IngredientWithCount;
+import cofh.lib.util.helpers.StackData;
 import com.google.gson.*;
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.item.Item;
@@ -43,7 +47,7 @@ public abstract class RecipeJsonUtils {
 
         if (element.isJsonArray()) {
             try {
-                ingredient = Ingredient.fromJson(element, true);
+                ingredient = Ingredient.CODEC.parse(JsonOps.INSTANCE, element).getOrThrow();
             } catch (Throwable t) {
                 ingredient = Ingredient.of(ItemStack.EMPTY);
                 LOG.debug("Invalid Ingredient - using EMPTY instead!", t);
@@ -53,9 +57,9 @@ public abstract class RecipeJsonUtils {
             try {
                 JsonObject object = subElement.getAsJsonObject();
                 if (object.has(VALUE)) {
-                    ingredient = Ingredient.fromJson(object.get(VALUE), true);
+                    ingredient = Ingredient.CODEC.parse(JsonOps.INSTANCE, object.get(VALUE)).getOrThrow();
                 } else {
-                    ingredient = Ingredient.fromJson(subElement, true);
+                    ingredient = Ingredient.CODEC.parse(JsonOps.INSTANCE, subElement).getOrThrow();
                 }
                 int count = 1;
                 if (object.has(COUNT)) {
@@ -64,7 +68,7 @@ public abstract class RecipeJsonUtils {
                     count = object.get(AMOUNT).getAsInt();
                 }
                 if (count > 1) {
-                    return new IngredientWithCount(ingredient, count);
+                    return new IngredientWithCount(ingredient, count).toVanilla();
                 }
             } catch (Throwable t) {
                 ingredient = Ingredient.of(ItemStack.EMPTY);
@@ -97,7 +101,7 @@ public abstract class RecipeJsonUtils {
                 } else {
                     ingredient = FluidIngredient.fromJson(subElement);
                 }
-                int amount = BUCKET_VOLUME;
+                int amount = 0;
                 if (object.has(AMOUNT)) {
                     amount = object.get(AMOUNT).getAsInt();
                 } else if (object.has(COUNT)) {
@@ -129,20 +133,68 @@ public abstract class RecipeJsonUtils {
         if (element.isJsonArray()) {
             for (JsonElement arrayElement : element.getAsJsonArray()) {
                 if (arrayElement.isJsonArray()) {
-                    ingredients.add(parseIngredient(arrayElement.getAsJsonArray()));
+                    if (isFluidInput(arrayElement)) {
+                        fluids.add(parseFluidIngredient(arrayElement));
+                    } else {
+                        ingredients.add(parseIngredient(arrayElement));
+                    }
                 } else if (arrayElement.isJsonObject()) {
-                    if (arrayElement.getAsJsonObject().has(FLUID) || arrayElement.getAsJsonObject().has(FLUID_TAG)) {
+                    if (isFluidInput(arrayElement)) {
                         fluids.add(parseFluidIngredient(arrayElement.getAsJsonObject()));
                     } else {
                         ingredients.add(parseIngredient(arrayElement.getAsJsonObject()));
                     }
                 }
             }
-        } else if (element.getAsJsonObject().has(FLUID) || element.getAsJsonObject().has(FLUID_TAG)) {
+        } else if (isFluidInput(element)) {
             fluids.add(parseFluidIngredient(element.getAsJsonObject()));
         } else {
             ingredients.add(parseIngredient(element.getAsJsonObject()));
         }
+    }
+
+    private static boolean isFluidInput(JsonElement element) {
+
+        if (element.isJsonArray()) {
+            return element.getAsJsonArray().asList().stream().findFirst().map(RecipeJsonUtils::isFluidInput).orElse(false);
+        }
+        if (!element.isJsonObject()) {
+            return false;
+        }
+        JsonObject json = element.getAsJsonObject();
+        return json.has(FLUID) || json.has(FLUID_TAG) || json.has(VALUE) && isFluidInput(json.get(VALUE));
+    }
+
+    public static JsonArray writeInputs(List<Ingredient> items, List<FluidIngredient> fluids) {
+
+        JsonArray inputs = new JsonArray();
+        items.forEach(ingredient -> inputs.add(Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient).getOrThrow()));
+        fluids.forEach(ingredient -> inputs.add(ingredient.toJson()));
+        return inputs;
+    }
+
+    public static JsonObject writeItemStack(ItemStack stack) {
+
+        var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+        JsonObject json = new JsonObject();
+        json.addProperty(ITEM, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        json.addProperty(COUNT, stack.getCount());
+        if (!stack.getComponentsPatch().isEmpty()) {
+            json.add("components", DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow());
+        }
+        return json;
+    }
+
+    public static JsonObject writeFluidStack(FluidStack stack) {
+
+        var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+        JsonObject json = new JsonObject();
+        json.addProperty(FLUID, BuiltInRegistries.FLUID.getKey(stack.getFluid()).toString());
+        json.addProperty(AMOUNT, stack.getAmount());
+        if (!stack.getComponentsPatch().isEmpty()) {
+            json.add("components", DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow());
+        }
+        return json;
     }
 
     public static void parseOutputs(List<ItemStack> items, List<Float> chances, List<FluidStack> fluids, JsonElement element) {
@@ -183,7 +235,7 @@ public abstract class RecipeJsonUtils {
         int count = 1;
 
         if (element.isJsonPrimitive()) {
-            item = BuiltInRegistries.ITEM.get(new ResourceLocation(element.getAsString()));
+            item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(element.getAsString()));
             return item == null ? ItemStack.EMPTY : new ItemStack(item);
         } else {
             JsonObject itemObject = element.getAsJsonObject();
@@ -197,7 +249,7 @@ public abstract class RecipeJsonUtils {
 
             /* ITEM */
             if (itemObject.has(ITEM)) {
-                item = BuiltInRegistries.ITEM.get(new ResourceLocation(itemObject.get(ITEM).getAsString()));
+                item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemObject.get(ITEM).getAsString()));
             }
             if (item == null) {
                 return ItemStack.EMPTY;
@@ -214,11 +266,19 @@ public abstract class RecipeJsonUtils {
                     } else {
                         nbt = TagParser.parseTag(GsonHelper.convertToString(nbtElement, NBT));
                     }
-                    stack.setTag(nbt);
+                                        CompoundTag legacy = new CompoundTag();
+                    legacy.putString("id", BuiltInRegistries.ITEM.getKey(item).toString());
+                    legacy.putByte("Count", (byte) 1);
+                    legacy.put("tag", nbt);
+                    stack = StackData.readItem(StackData.builtInRegistries(), legacy).copyWithCount(count);
                 } catch (Exception e) {
                     LOG.debug("Invalid ItemStack - using EMPTY instead!", e);
                     return ItemStack.EMPTY;
                 }
+            }
+            if (itemObject.has("components")) {
+                var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+                stack.applyComponents(DataComponentPatch.CODEC.parse(ops, itemObject.get("components")).getOrThrow());
             }
         }
         return stack;
@@ -234,7 +294,7 @@ public abstract class RecipeJsonUtils {
         int amount = BUCKET_VOLUME;
 
         if (element.isJsonPrimitive()) {
-            fluid = BuiltInRegistries.FLUID.get(new ResourceLocation(element.getAsString()));
+            fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(element.getAsString()));
             return fluid == null ? FluidStack.EMPTY : new FluidStack(fluid, amount);
         } else {
             JsonObject fluidObject = element.getAsJsonObject();
@@ -248,7 +308,7 @@ public abstract class RecipeJsonUtils {
 
             /* FLUID */
             if (fluidObject.has(FLUID)) {
-                fluid = BuiltInRegistries.FLUID.get(new ResourceLocation(fluidObject.get(FLUID).getAsString()));
+                fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(fluidObject.get(FLUID).getAsString()));
             }
             if (fluid == null) {
                 return FluidStack.EMPTY;
@@ -265,11 +325,15 @@ public abstract class RecipeJsonUtils {
                     } else {
                         nbt = TagParser.parseTag(GsonHelper.convertToString(nbtElement, NBT));
                     }
-                    stack.setTag(nbt);
+                    StackData.applyLegacyFluidData(StackData.builtInRegistries(), stack, nbt);
                 } catch (Exception e) {
                     LOG.debug("Invalid FluidStack - using EMPTY instead!", e);
                     return FluidStack.EMPTY;
                 }
+            }
+            if (fluidObject.has("components")) {
+                var ops = RegistryOps.create(JsonOps.INSTANCE, StackData.builtInRegistries());
+                stack.applyComponents(DataComponentPatch.CODEC.parse(ops, fluidObject.get("components")).getOrThrow());
             }
         }
         return stack;
@@ -296,7 +360,7 @@ public abstract class RecipeJsonUtils {
         }
         Block block;
 
-        block = BuiltInRegistries.BLOCK.get(new ResourceLocation(element.getAsString()));
+        block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(element.getAsString()));
         return block == null ? Blocks.AIR : block;
     }
 

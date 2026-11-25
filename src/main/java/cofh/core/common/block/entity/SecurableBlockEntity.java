@@ -3,13 +3,13 @@ package cofh.core.common.block.entity;
 import cofh.core.util.control.ISecurableTile;
 import cofh.core.util.control.SecurityControlModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-
-import static cofh.lib.util.constants.NBTTags.TAG_BLOCK_ENTITY;
 
 public class SecurableBlockEntity extends BlockEntityCoFH implements ISecurableTile {
 
@@ -23,29 +23,27 @@ public class SecurableBlockEntity extends BlockEntityCoFH implements ISecurableT
     @Override
     public ItemStack createItemStackTag(ItemStack stack) {
 
-        CompoundTag nbt = stack.getOrCreateTagElement(TAG_BLOCK_ENTITY);
         if (hasSecurity()) {
+            CompoundTag nbt = copyBlockEntityData(stack);
             securityControl().write(nbt);
-        }
-        if (!nbt.isEmpty()) {
-            stack.addTagElement(TAG_BLOCK_ENTITY, nbt);
+            BlockItem.setBlockEntityData(stack, getType(), nbt);
         }
         return super.createItemStackTag(stack);
     }
 
     // region NBT
     @Override
-    public void load(CompoundTag nbt) {
+    protected void loadAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.load(nbt);
+        super.loadAdditional(nbt, registries);
 
         securityControl.read(nbt);
     }
 
     @Override
-    public void saveAdditional(CompoundTag nbt) {
+    protected void saveAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.saveAdditional(nbt);
+        super.saveAdditional(nbt, registries);
 
         securityControl.write(nbt);
     }
@@ -55,7 +53,7 @@ public class SecurableBlockEntity extends BlockEntityCoFH implements ISecurableT
 
     // CONTROL
     @Override
-    public FriendlyByteBuf getControlPacket(FriendlyByteBuf buffer) {
+    public RegistryFriendlyByteBuf getControlPacket(RegistryFriendlyByteBuf buffer) {
 
         super.getControlPacket(buffer);
 
@@ -65,7 +63,7 @@ public class SecurableBlockEntity extends BlockEntityCoFH implements ISecurableT
     }
 
     @Override
-    public void handleControlPacket(FriendlyByteBuf buffer) {
+    public void handleControlPacket(RegistryFriendlyByteBuf buffer) {
 
         super.handleControlPacket(buffer);
 

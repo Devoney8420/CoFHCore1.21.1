@@ -2,7 +2,9 @@ package cofh.core.util.helpers.vfx;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.particle.ParticleRenderType;
@@ -22,9 +24,9 @@ import static net.minecraft.client.renderer.RenderStateShard.*;
 
 public class RenderTypes {
 
-    public static final ResourceLocation BLANK_TEXTURE = new ResourceLocation(ID_COFH_CORE, "textures/render/blank.png");
-    public static final ResourceLocation LIN_GLOW_TEXTURE = new ResourceLocation(ID_COFH_CORE, "textures/render/glow_linear.png");
-    public static final ResourceLocation RND_GLOW_TEXTURE = new ResourceLocation(ID_COFH_CORE, "textures/render/glow_round.png");
+    public static final ResourceLocation BLANK_TEXTURE = ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "textures/render/blank.png");
+    public static final ResourceLocation LIN_GLOW_TEXTURE = ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "textures/render/glow_linear.png");
+    public static final ResourceLocation RND_GLOW_TEXTURE = ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "textures/render/glow_round.png");
 
     private static final DepthTestStateShard DISABLE_DEPTH = new DepthTestStateShard("none", 519) {
         @Override
@@ -133,26 +135,38 @@ public class RenderTypes {
 
     static ParticleRenderType translucentSheet(Supplier<ShaderInstance> shader) {
 
-        return new ParticleRenderType() {
+        return new TranslucentParticleSheet(shader);
+    }
 
-            @Override
-            public void begin(BufferBuilder builder, TextureManager manager) {
+    public static void drawParticleBatch(ParticleRenderType type, MeshData mesh) {
 
-                RenderSystem.depthMask(false); // TODO post shader
-                RenderSystem.enableBlend();
-                RenderSystem.setShader(shader);
-                RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
-                builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
-            }
-
-            @Override
-            public void end(Tesselator tess) {
-
-                tess.end();
+        if (type instanceof TranslucentParticleSheet sheet) {
+            RenderSystem.depthMask(false);
+            RenderSystem.enableBlend();
+            RenderSystem.setShader(sheet.shader());
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            try {
+                BufferUploader.drawWithShader(mesh);
+            } finally {
                 RenderSystem.depthMask(true);
                 RenderSystem.disableBlend();
             }
-        };
+        } else {
+            BufferUploader.drawWithShader(mesh);
+        }
+    }
+
+    private record TranslucentParticleSheet(Supplier<ShaderInstance> shader) implements ParticleRenderType {
+
+        @Override
+        public BufferBuilder begin(Tesselator tessellator, TextureManager manager) {
+            return tessellator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
     }
 
 }

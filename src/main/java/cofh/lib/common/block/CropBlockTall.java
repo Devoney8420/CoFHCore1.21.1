@@ -12,19 +12,18 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.common.PlantType;
 
 import java.util.List;
 
 import static cofh.lib.util.constants.BlockStatePropertiesCoFH.AGE_0_9;
 import static cofh.lib.util.constants.BlockStatePropertiesCoFH.TOP;
-import static net.minecraft.world.item.enchantment.Enchantments.BLOCK_FORTUNE;
 
 public class CropBlockTall extends CropBlockCoFH {
 
@@ -38,15 +37,10 @@ public class CropBlockTall extends CropBlockCoFH {
             box(0.0D, 0.0D, 0.0D, 16.0D, 16.0D, 16.0D),
             box(0.0D, 0.0D, 0.0D, 16.0D, 16.0D, 16.0D)};
 
-    public CropBlockTall(Properties builder, PlantType type, int growLight, float growMod) {
-
-        super(builder, type, growLight, growMod);
-        this.registerDefaultState(this.stateDefinition.any().setValue(this.getAgeProperty(), 0).setValue(TOP, false));
-    }
-
     public CropBlockTall(Properties builder, int growLight, float growMod) {
 
-        this(builder, PlantType.CROP, growLight, growMod);
+        super(builder, growLight, growMod);
+        this.registerDefaultState(this.stateDefinition.any().setValue(this.getAgeProperty(), 0).setValue(TOP, false));
     }
 
     public CropBlockTall(Properties builder) {
@@ -99,14 +93,14 @@ public class CropBlockTall extends CropBlockCoFH {
         if (worldIn.getRawBrightness(pos, 0) >= growLight) {
             if (!canHarvest(state)) {
                 int age = getAge(state);
-                float growthChance = MathHelper.maxF(getGrowthSpeed(this, worldIn, pos) * growMod, 0.1F);
-                if (CommonHooks.onCropsGrowPre(worldIn, pos, state, rand.nextInt((int) (25.0F / growthChance) + 1) == 0)) {
+                float growthChance = MathHelper.maxF(getGrowthSpeed(state, worldIn, pos) * growMod, 0.1F);
+                if (CommonHooks.canCropGrow(worldIn, pos, state, rand.nextInt((int) (25.0F / growthChance) + 1) == 0)) {
                     int newAge = age + 1 == getPostHarvestAge() ? getMaxAge() : age + 1;
                     worldIn.setBlock(pos, getStateForAge(newAge), 2);
                     if (newAge >= getTallAge()) {
                         worldIn.setBlock(pos.above(), getStateForAge(newAge).setValue(TOP, true), 2);
                     }
-                    CommonHooks.onCropsGrowPost(worldIn, pos, state);
+                    CommonHooks.fireCropGrowPost(worldIn, pos, state);
                 }
             }
         }
@@ -116,12 +110,18 @@ public class CropBlockTall extends CropBlockCoFH {
     public boolean canSurvive(BlockState state, LevelReader worldIn, BlockPos pos) {
 
         if (isTop(state)) {
-            return worldIn.getBlockState(pos.below()).getBlock() == this;
+            BlockState base = worldIn.getBlockState(pos.below());
+            return base.is(this) && !isTop(base) && getAge(base) >= getTallAge();
         }
+        if (!super.canSurvive(state, worldIn, pos)) {
+            return false;
+        }
+        BlockPos above = pos.above();
         if (getAge(state) >= getTallAge()) {
-            return worldIn.getBlockState(pos.above()).getBlock() == this && super.canSurvive(state, worldIn, pos);
+            BlockState top = worldIn.getBlockState(above);
+            return top.is(this) && isTop(top);
         }
-        return pos.getY() < worldIn.getMaxBuildHeight() && super.canSurvive(state, worldIn, pos) && (worldIn.isEmptyBlock(pos.above()));
+        return above.getY() < worldIn.getMaxBuildHeight() && worldIn.isEmptyBlock(above);
     }
 
     // region BonemealableBlock
@@ -157,21 +157,30 @@ public class CropBlockTall extends CropBlockCoFH {
         if (!canHarvest(state)) {
             return false;
         }
+        boolean upperHalf = isTop(state);
+        BlockPos otherPos = upperHalf ? pos.below() : pos.above();
+        BlockState otherHalf = world.getBlockState(otherPos);
+        if (!otherHalf.is(this) || isTop(otherHalf) == upperHalf) {
+            return false;
+        }
         if (Utils.isClientWorld(world)) {
             return true;
         }
         if (getPostHarvestAge() >= 0) {
-            int fortune = Utils.getItemEnchantmentLevel(BLOCK_FORTUNE, player.getMainHandItem());
+            int fortune = getHarvestFortune(world, player);
             Utils.dropItemStackIntoWorldWithRandomness(new ItemStack(getCropItem(), 2 + MathHelper.binomialDist(fortune, 0.5D)), world, pos);
-            if (isTop(state)) {
-                world.setBlock(pos, this.getStateForAge(getPostHarvestAge() + getTallAge()), 2);
-                world.setBlock(pos.below(), this.getStateForAge(getPostHarvestAge()), 2);
-                Utils.dropItemStackIntoWorldWithRandomness(new ItemStack(getCropItem(), 2 + MathHelper.binomialDist(fortune, 0.5D)), world, pos.below());
-            } else {
-                world.setBlock(pos, this.getStateForAge(getPostHarvestAge()), 2);
-                world.setBlock(pos.above(), this.getStateForAge(getPostHarvestAge() + getTallAge()), 2);
-                Utils.dropItemStackIntoWorldWithRandomness(new ItemStack(getCropItem(), 2 + MathHelper.binomialDist(fortune, 0.5D)), world, pos.above());
+            BlockPos base = upperHalf ? otherPos : pos;
+            BlockPos top = base.above();
+            int age = getPostHarvestAge();
+            if (age < getTallAge()) {
+                // Replace the two halves without causing one to drop while the other is being reset.
+                world.setBlock(top, Blocks.AIR.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
             }
+            world.setBlock(base, getStateForAge(age), UPDATE_CLIENTS);
+            if (age >= getTallAge()) {
+                world.setBlock(top, getStateForAge(age).setValue(TOP, true), UPDATE_CLIENTS);
+            }
+            Utils.dropItemStackIntoWorldWithRandomness(new ItemStack(getCropItem(), 2 + MathHelper.binomialDist(fortune, 0.5D)), world, otherPos);
         } else {
             if (replant) {
                 boolean seedDrop = false;
@@ -188,15 +197,15 @@ public class CropBlockTall extends CropBlockCoFH {
                     if (!drop.isEmpty()) {
                         Utils.dropItemStackIntoWorldWithRandomness(drop, world, pos);
                     }
-                    world.destroyBlock(pos, false, player);
-                    world.destroyBlock(isTop(state) ? pos.below() : pos.above(), false, player);
-                    if (seedDrop) {
-                        world.setBlock(isTop(state) ? pos.below() : pos, getStateForAge(0), 3);
-                    }
                 }
+                BlockPos base = upperHalf ? otherPos : pos;
+                world.setBlock(base.above(), Blocks.AIR.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
+                world.setBlock(base, seedDrop ? getStateForAge(0) : Blocks.AIR.defaultBlockState(), UPDATE_ALL);
             } else {
                 world.destroyBlock(pos, true, player);
-                world.destroyBlock(isTop(state) ? pos.below() : pos.above(), true, player);
+                if (world.getBlockState(otherPos) == otherHalf) {
+                    world.destroyBlock(otherPos, true, player);
+                }
             }
         }
         return true;

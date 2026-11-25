@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -53,6 +54,11 @@ public class EntityBlockCoFH extends Block implements EntityBlock, IDismantleabl
         return blockEntityType.get().create(pos, state);
     }
 
+    public BlockEntityType<?> getBlockEntityType() {
+
+        return blockEntityType.get();
+    }
+
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> actualType) {
@@ -61,6 +67,11 @@ public class EntityBlockCoFH extends Block implements EntityBlock, IDismantleabl
     }
 
     @Override
+    protected ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+
+        return Utils.toItemInteractionResult(use(state, level, pos, player, hand, hit));
+    }
+
     public InteractionResult use(BlockState state, Level worldIn, BlockPos pos, Player player, InteractionHand handIn, BlockHitResult hit) {
 
         if (Utils.isClientWorld(worldIn)) {

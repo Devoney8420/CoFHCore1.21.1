@@ -4,35 +4,35 @@ import cofh.core.common.config.CoreCommonConfig;
 import cofh.core.common.config.CoreEnchantConfig;
 import cofh.core.util.helpers.XpHelper;
 import cofh.lib.util.Utils;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.TickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.player.ItemFishedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.SaplingGrowTreeEvent;
+import net.neoforged.neoforge.event.level.BlockGrowFeatureEvent;
 
 import java.util.Map;
 
 import static cofh.core.init.CoreMobEffects.SLIMED;
-import static cofh.lib.util.Utils.getItemEnchantmentLevel;
 import static cofh.lib.util.Utils.getMaxEquippedEnchantmentLevel;
 import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
-import static net.minecraft.world.item.enchantment.Enchantments.FALL_PROTECTION;
+import static net.minecraft.world.item.enchantment.Enchantments.FEATHER_FALLING;
 import static net.minecraft.world.item.enchantment.Enchantments.MENDING;
 
-@Mod.EventBusSubscriber (modid = ID_COFH_CORE)
+@EventBusSubscriber (modid = ID_COFH_CORE)
 public class CoreCommonEvents {
 
     private CoreCommonEvents() {
@@ -50,7 +50,7 @@ public class CoreCommonEvents {
         }
         Entity entity = event.getEntity();
         if (entity instanceof LivingEntity) {
-            int encFeatherFalling = getMaxEquippedEnchantmentLevel((LivingEntity) entity, FALL_PROTECTION);
+            int encFeatherFalling = getMaxEquippedEnchantmentLevel((LivingEntity) entity, FEATHER_FALLING);
             if (encFeatherFalling > 0) {
                 event.setCanceled(true);
             }
@@ -65,7 +65,7 @@ public class CoreCommonEvents {
         }
         if (event.getDistance() >= 3.0) {
             LivingEntity living = event.getEntity();
-            if (living.hasEffect(SLIMED.get())) {
+            if (living.hasEffect(SLIMED.getDelegate())) {
                 Vec3 motion = living.getDeltaMovement();
                 living.setDeltaMovement(motion.x, 0.08 * Math.sqrt(event.getDistance() / 0.08), motion.z);
                 living.hurtMarked = true;
@@ -125,28 +125,28 @@ public class CoreCommonEvents {
     }
 
     @SubscribeEvent (priority = EventPriority.LOWEST)
-    public static void handleSaplingGrowTreeEvent(SaplingGrowTreeEvent event) {
+    public static void handleSaplingGrowTreeEvent(BlockGrowFeatureEvent event) {
 
-        if (!CoreCommonConfig.enableSaplingGrowthMod()) {
+        if (event.isCanceled() || !CoreCommonConfig.enableSaplingGrowthMod()
+                || !(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof SaplingBlock)) {
             return;
         }
-        if (event.getRandomSource().nextInt(CoreCommonConfig.amountSaplingGrowthMod()) != 0) {
-            event.setResult(Event.Result.DENY);
+        if (event.getRandom().nextInt(CoreCommonConfig.amountSaplingGrowthMod()) != 0) {
+            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
-    public static void serverTick(TickEvent.ServerTickEvent event) {
+    public static void serverTick(ServerTickEvent.Pre event) {
 
-        if (event.phase == TickEvent.Phase.START) {
-            Utils.tickTimeConstants();
-        }
+        Utils.tickTimeConstants();
     }
 
     // region HELPERS
     private static Map.Entry<EquipmentSlot, ItemStack> getMostDamagedItem(Player player) {
 
-        Map<EquipmentSlot, ItemStack> map = MENDING.getSlotItems(player);
+        var mending = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(MENDING);
+        Map<EquipmentSlot, ItemStack> map = mending.value().getSlotItems(player);
         Map.Entry<EquipmentSlot, ItemStack> mostDamaged = null;
         if (map.isEmpty()) {
             return null;
@@ -155,7 +155,7 @@ public class CoreCommonEvents {
 
         for (Map.Entry<EquipmentSlot, ItemStack> entry : map.entrySet()) {
             ItemStack stack = entry.getValue();
-            if (!stack.isEmpty() && getItemEnchantmentLevel(MENDING, stack) > 0) {
+            if (!stack.isEmpty() && stack.getEnchantmentLevel(mending) > 0) {
                 if (calcDurabilityRatio(stack) > durability) {
                     mostDamaged = entry;
                     durability = calcDurabilityRatio(stack);

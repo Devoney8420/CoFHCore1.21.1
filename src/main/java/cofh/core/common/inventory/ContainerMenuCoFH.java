@@ -4,6 +4,7 @@ import cofh.core.util.helpers.InventoryHelper;
 import cofh.lib.common.inventory.SlotCoFH;
 import cofh.lib.common.inventory.SlotFalseCopy;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -113,12 +114,12 @@ public abstract class ContainerMenuCoFH extends AbstractContainerMenu {
 
     }
 
-    public FriendlyByteBuf getGuiPacket(FriendlyByteBuf buffer) {
+    public RegistryFriendlyByteBuf getGuiPacket(RegistryFriendlyByteBuf buffer) {
 
         return buffer;
     }
 
-    public void handleGuiPacket(FriendlyByteBuf buffer) {
+    public void handleGuiPacket(RegistryFriendlyByteBuf buffer) {
 
     }
     // endregion

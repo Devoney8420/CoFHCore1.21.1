@@ -1,6 +1,6 @@
 package cofh.lib.api.item;
 
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
 public interface IColorableItem {
@@ -8,8 +8,8 @@ public interface IColorableItem {
     default int getColor(ItemStack item, int colorIndex) {
 
         if (colorIndex == 0) {
-            CompoundTag nbt = item.getTagElement("display");
-            return nbt != null && nbt.contains("color", 99) ? nbt.getInt("color") : 0xFFFFFF;
+            var color = item.get(DataComponents.DYED_COLOR);
+            return color == null ? 0xFFFFFF : color.rgb();
         }
         return 0xFFFFFF;
     }

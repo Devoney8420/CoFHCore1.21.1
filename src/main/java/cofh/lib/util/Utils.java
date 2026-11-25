@@ -1,28 +1,30 @@
 package cofh.lib.util;
 
-import cofh.lib.common.enchantment.EnchantmentCoFH;
 import cofh.lib.init.tags.ItemTagsCoFH;
 import cofh.lib.util.helpers.MathHelper;
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import com.electronwill.nightconfig.core.io.WritingMode;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageSources;
@@ -48,7 +50,6 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.entity.PartEntity;
@@ -58,19 +59,25 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
-import java.nio.file.Path;
 
 import static cofh.lib.util.Constants.MAX_CAPACITY;
 import static cofh.lib.util.Constants.NETWORK_UPDATE_DISTANCE;
-import static cofh.lib.util.constants.NBTTags.TAG_ENCHANTMENTS;
-import static net.minecraft.nbt.Tag.TAG_COMPOUND;
-import static net.minecraft.nbt.Tag.TAG_LIST;
-import static net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentLevel;
 
 public class Utils {
 
     private Utils() {
 
+    }
+
+    public static ItemInteractionResult toItemInteractionResult(InteractionResult result) {
+
+        return switch (result) {
+            case SUCCESS, SUCCESS_NO_ITEM_USED -> ItemInteractionResult.SUCCESS;
+            case CONSUME -> ItemInteractionResult.CONSUME;
+            case CONSUME_PARTIAL -> ItemInteractionResult.CONSUME_PARTIAL;
+            case FAIL -> ItemInteractionResult.FAIL;
+            case PASS -> ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        };
     }
 
     public static boolean isModLoaded(String modid) {
@@ -119,13 +126,6 @@ public class Utils {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
         return gson.toJson(json);
-    }
-
-    public static void loadConfig(ModConfigSpec spec, Path path) {
-
-        final CommentedFileConfig configData = CommentedFileConfig.builder(path).sync().autosave().writingMode(WritingMode.REPLACE).build();
-        configData.load();
-        spec.setConfig(configData);
     }
 
     public static boolean spawnLightningBolt(Level world, BlockPos pos) {
@@ -359,11 +359,8 @@ public class Utils {
 
     public static boolean isPotionApplicableNoEvent(LivingEntity entity, MobEffectInstance potioneffectIn) {
 
-        if (entity.getMobType() == MobType.UNDEAD) {
-            MobEffect effect = potioneffectIn.getEffect();
-            return effect != MobEffects.REGENERATION && effect != MobEffects.POISON;
-        }
-        return true;
+        var effect = potioneffectIn.getEffect();
+        return !entity.getType().is(EntityTypeTags.UNDEAD) || !effect.is(MobEffects.REGENERATION) && !effect.is(MobEffects.POISON);
     }
 
     public static boolean dropItemStackIntoWorld(ItemStack stack, Level world, Vec3 pos) {
@@ -446,7 +443,7 @@ public class Utils {
             return false;
         }
         if (entity instanceof ServerPlayer player && !isFakePlayer(entity)) {
-            if (player.connection.connection.isConnected() && !player.isSleeping()) {
+            if (player.connection.isAcceptingMessages() && !player.isSleeping()) {
                 if (entity.isPassenger()) {
                     entity.stopRiding();
                 }
@@ -466,65 +463,59 @@ public class Utils {
     // endregion
 
     // region ENCHANT UTILS
-    public static Enchantment getEnchantment(String modId, String enchantId) {
+    public static ResourceKey<Enchantment> getEnchantment(String modId, String enchantId) {
 
-        return BuiltInRegistries.ENCHANTMENT.get(new ResourceLocation(modId, enchantId));
+        return ResourceKey.create(Registries.ENCHANTMENT, ResourceLocation.fromNamespaceAndPath(modId, enchantId));
     }
 
     public static int getEnchantedCapacity(int amount, int holding) {
 
-        return MathHelper.clamp(amount + amount * holding / 2, 0, MAX_CAPACITY);
+        return Math.clamp(amount + (long) amount * holding / 2, 0, MAX_CAPACITY);
     }
 
-    public static int getItemEnchantmentLevel(Enchantment ench, ItemStack stack) {
+    public static int getItemEnchantmentLevel(ResourceKey<Enchantment> key, ItemStack stack) {
 
-        if (ench == null || ench instanceof EnchantmentCoFH && !((EnchantmentCoFH) ench).isEnabled()) {
+        if (stack.isEmpty()) {
             return 0;
         }
-        return EnchantmentHelper.getItemEnchantmentLevel(ench, stack);
-    }
-
-    public static int getHeldEnchantmentLevel(LivingEntity living, Enchantment ench) {
-
-        if (ench == null || ench instanceof EnchantmentCoFH && !((EnchantmentCoFH) ench).isEnabled()) {
-            return 0;
-        }
-        return Math.max(EnchantmentHelper.getItemEnchantmentLevel(ench, living.getMainHandItem()), EnchantmentHelper.getItemEnchantmentLevel(ench, living.getOffhandItem()));
-    }
-
-    public static int getMaxEquippedEnchantmentLevel(LivingEntity living, Enchantment ench) {
-
-        if (ench == null || ench instanceof EnchantmentCoFH && !((EnchantmentCoFH) ench).isEnabled()) {
-            return 0;
-        }
-        return getEnchantmentLevel(ench, living);
-    }
-
-    public static void addEnchantment(ItemStack stack, Enchantment ench, int level) {
-
-        stack.enchant(ench, level);
-    }
-
-    public static void removeEnchantment(ItemStack stack, Enchantment ench) {
-
-        if (stack.getTag() == null || !stack.getTag().contains(TAG_ENCHANTMENTS, TAG_LIST)) {
-            return;
-        }
-        ListTag list = stack.getTag().getList(TAG_ENCHANTMENTS, TAG_COMPOUND);
-        String encId = String.valueOf(BuiltInRegistries.ENCHANTMENT.getKey(ench));
-
-        for (int i = 0; i < list.size(); ++i) {
-            CompoundTag tag = list.getCompound(i);
-            String id = tag.getString("id");
-            if (encId.equals(id)) {
-                list.remove(i);
-                break;
+        for (Holder<Enchantment> enchantment : stack.getEnchantments().keySet()) {
+            if (enchantment.is(key)) {
+                return stack.getEnchantmentLevel(enchantment);
             }
         }
-        if (list.isEmpty()) {
-            stack.removeTagKey(TAG_ENCHANTMENTS);
+        return 0;
+    }
+
+    public static int getItemEnchantmentLevel(HolderLookup.Provider registries, ResourceKey<Enchantment> key, ItemStack stack) {
+
+        return registries.lookupOrThrow(Registries.ENCHANTMENT).get(key).map(stack::getEnchantmentLevel).orElse(0);
+    }
+
+    public static int getHeldEnchantmentLevel(LivingEntity living, ResourceKey<Enchantment> key) {
+
+        return living.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key).map(enchantment ->
+                Math.max(living.getMainHandItem().getEnchantmentLevel(enchantment),
+                        living.getOffhandItem().getEnchantmentLevel(enchantment))).orElse(0);
+    }
+
+    public static int getMaxEquippedEnchantmentLevel(LivingEntity living, ResourceKey<Enchantment> key) {
+
+        return living.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key)
+                .map(enchantment -> EnchantmentHelper.getEnchantmentLevel(enchantment, living)).orElse(0);
+    }
+
+    public static void addEnchantment(ItemStack stack, Holder<Enchantment> enchantment, int level) {
+
+        stack.enchant(enchantment, level);
+    }
+
+    public static void removeEnchantment(ItemStack stack, ResourceKey<Enchantment> key) {
+
+        if (!stack.getEnchantments().isEmpty()) {
+            EnchantmentHelper.updateEnchantments(stack, enchantments -> enchantments.removeIf(enchantment -> enchantment.is(key)));
         }
     }
+
     // endregion
 
     // region REGISTRY NAME
@@ -618,24 +609,20 @@ public class Utils {
 
     // region PACKET UTILS
 
-    public static PacketDistributor.TargetPoint createTargetPoint(Entity entity) {
+    public static void sendToPlayersNear(Entity entity, CustomPacketPayload payload) {
 
-        return createTargetPoint(entity, NETWORK_UPDATE_DISTANCE);
+        if (entity.level() instanceof ServerLevel level) {
+            PacketDistributor.sendToPlayersNear(level, null, entity.getX(), entity.getY(), entity.getZ(),
+                    NETWORK_UPDATE_DISTANCE, payload);
+        }
     }
 
-    public static PacketDistributor.TargetPoint createTargetPoint(Entity entity, int radius) {
+    public static void sendToPlayersNear(Level level, BlockPos pos, CustomPacketPayload payload) {
 
-        return new PacketDistributor.TargetPoint(entity.getX(), entity.getY(), entity.getZ(), radius, entity.level.dimension());
-    }
-
-    public static PacketDistributor.TargetPoint createTargetPoint(Level level, BlockPos pos) {
-
-        return createTargetPoint(level, pos, NETWORK_UPDATE_DISTANCE);
-    }
-
-    public static PacketDistributor.TargetPoint createTargetPoint(Level level, BlockPos pos, int radius) {
-
-        return new PacketDistributor.TargetPoint(pos.getX(), pos.getY(), pos.getZ(), radius, level.dimension());
+        if (level instanceof ServerLevel serverLevel) {
+            PacketDistributor.sendToPlayersNear(serverLevel, null, pos.getX(), pos.getY(), pos.getZ(),
+                    NETWORK_UPDATE_DISTANCE, payload);
+        }
     }
     // endregion
 }

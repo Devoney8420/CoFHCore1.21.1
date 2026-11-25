@@ -10,11 +10,14 @@ import cofh.lib.common.inventory.wrapper.InvWrapperFluids;
 import cofh.lib.util.helpers.MathHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -52,7 +55,7 @@ public class FluidFilterMenu extends ContainerMenuCoFH implements IFilterOptions
             case SELF, ITEM -> {
                 filterStack = hasFilter(player.getMainHandItem()) ? player.getMainHandItem() : player.getOffhandItem();
                 filterableItem = (IFilterableItem) filterStack.getItem();
-                filter = (BaseFluidFilter) filterableItem.getFilter(filterStack);
+                filter = (BaseFluidFilter) filterableItem.getFilter(filterStack, player.registryAccess());
             }
             case TILE -> {
                 tile = world.getBlockEntity(pos);
@@ -179,7 +182,7 @@ public class FluidFilterMenu extends ContainerMenuCoFH implements IFilterOptions
         filter.setFluids(filterInventory.getStacks());
 
         if (type == SELF || type == ITEM) {
-            filter.write(filterStack.getOrCreateTag());
+            CustomData.update(DataComponents.CUSTOM_DATA, filterStack, tag -> filter.write(playerIn.registryAccess(), tag));
             filterableItem.onFilterChanged(filterStack);
         } else {
             filterable.onFilterChanged();
@@ -205,23 +208,23 @@ public class FluidFilterMenu extends ContainerMenuCoFH implements IFilterOptions
     }
 
     @Override
-    public FriendlyByteBuf getGuiPacket(FriendlyByteBuf buffer) {
+    public RegistryFriendlyByteBuf getGuiPacket(RegistryFriendlyByteBuf buffer) {
 
         byte size = (byte) filter.getFluids().size();
         buffer.writeByte(size);
         for (int i = 0; i < size; ++i) {
-            buffer.writeFluidStack(getFilterStacks().get(i));
+            FluidStack.OPTIONAL_STREAM_CODEC.encode(buffer, getFilterStacks().get(i));
         }
         return buffer;
     }
 
     @Override
-    public void handleGuiPacket(FriendlyByteBuf buffer) {
+    public void handleGuiPacket(RegistryFriendlyByteBuf buffer) {
 
         byte size = buffer.readByte();
         List<FluidStack> fluidStacks = new ArrayList<>(size);
         for (int i = 0; i < size; ++i) {
-            fluidStacks.add(buffer.readFluidStack());
+            fluidStacks.add(FluidStack.OPTIONAL_STREAM_CODEC.decode(buffer));
         }
         filterInventory.readFromSource(fluidStacks);
     }

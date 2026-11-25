@@ -1,8 +1,10 @@
 package cofh.lib.api.item;
 
 import cofh.lib.util.helpers.MathHelper;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import static cofh.lib.api.ContainerType.ENERGY;
 import static cofh.lib.util.constants.NBTTags.TAG_ENERGY;
@@ -10,7 +12,7 @@ import static cofh.lib.util.constants.NBTTags.TAG_ENERGY;
 /**
  * Implement this interface on Item classes that support external manipulation of their internal energy storage.
  * <p>
- * NOTE: Use of NBT data on the containing ItemStack is encouraged.
+ * Energy data is stored on the containing ItemStack.
  *
  * @author King Lemming
  */
@@ -18,7 +20,12 @@ public interface IEnergyContainerItem extends IContainerItem {
 
     default CompoundTag getOrCreateEnergyTag(ItemStack container) {
 
-        return container.getOrCreateTag();
+        return container.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+    }
+
+    default void writeEnergyTag(ItemStack container, CompoundTag tag) {
+
+        container.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
     default int getSpace(ItemStack container) {
@@ -53,6 +60,7 @@ public interface IEnergyContainerItem extends IContainerItem {
 
         CompoundTag tag = getOrCreateEnergyTag(container);
         tag.putInt(TAG_ENERGY, MathHelper.clamp(energy, 0, getMaxEnergyStored(container)));
+        writeEnergyTag(container, tag);
     }
 
     /**
@@ -66,16 +74,17 @@ public interface IEnergyContainerItem extends IContainerItem {
      */
     default int receiveEnergy(ItemStack container, int maxReceive, boolean simulate) {
 
-        CompoundTag tag = getOrCreateEnergyTag(container);
-        if (isCreative(container, ENERGY)) {
+        if (maxReceive <= 0 || isCreative(container, ENERGY)) {
             return 0;
         }
+        CompoundTag tag = getOrCreateEnergyTag(container);
         int stored = Math.min(tag.getInt(TAG_ENERGY), getMaxEnergyStored(container));
         int receive = Math.min(Math.min(maxReceive, getReceive(container)), getSpace(container));
 
-        if (!simulate) {
+        if (!simulate && receive > 0) {
             stored += receive;
             tag.putInt(TAG_ENERGY, stored);
+            writeEnergyTag(container, tag);
         }
         return receive;
     }
@@ -91,16 +100,20 @@ public interface IEnergyContainerItem extends IContainerItem {
      */
     default int extractEnergy(ItemStack container, int maxExtract, boolean simulate) {
 
-        CompoundTag tag = getOrCreateEnergyTag(container);
+        if (maxExtract <= 0) {
+            return 0;
+        }
         if (isCreative(container, ENERGY)) {
             return maxExtract;
         }
+        CompoundTag tag = getOrCreateEnergyTag(container);
         int stored = Math.min(tag.getInt(TAG_ENERGY), getMaxEnergyStored(container));
         int extract = Math.min(Math.min(maxExtract, getExtract(container)), stored);
 
-        if (!simulate) {
+        if (!simulate && extract > 0) {
             stored -= extract;
             tag.putInt(TAG_ENERGY, stored);
+            writeEnergyTag(container, tag);
         }
         return extract;
     }

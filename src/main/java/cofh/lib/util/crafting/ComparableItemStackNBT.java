@@ -1,6 +1,6 @@
 package cofh.lib.util.crafting;
 
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -12,21 +12,21 @@ import net.minecraft.world.item.ItemStack;
  */
 public class ComparableItemStackNBT extends ComparableItemStack {
 
-    public CompoundTag tag;
+    public DataComponentPatch tag;
 
     public ComparableItemStackNBT(ItemStack stack) {
 
         super(stack);
 
-        if (!stack.isEmpty() && stack.getTag() != null) {
-            tag = stack.getTag().copy();
+        if (!stack.isEmpty() && !stack.getComponentsPatch().isEmpty()) {
+            tag = stack.getComponentsPatch();
         }
     }
 
     @Override
     public boolean isStackEqual(ComparableItemStack other) {
 
-        return super.isStackEqual(other) && isStackTagEqual((ComparableItemStackNBT) other);
+        return super.isStackEqual(other) && other instanceof ComparableItemStackNBT tagged && isStackTagEqual(tagged);
     }
 
     private boolean isStackTagEqual(ComparableItemStackNBT other) {
@@ -40,7 +40,7 @@ public class ComparableItemStackNBT extends ComparableItemStack {
         ItemStack ret = super.toItemStack();
 
         if (!ret.isEmpty() && tag != null) {
-            ret.setTag(tag.copy());
+            ret.applyComponents(tag);
         }
         return ret;
     }

@@ -3,6 +3,8 @@ package cofh.lib.common.fluid;
 import cofh.lib.api.IResourceStorage;
 import cofh.lib.api.fluid.IFluidStackHolder;
 import cofh.lib.util.helpers.MathHelper;
+import cofh.lib.util.helpers.StackData;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.IFluidTank;
@@ -113,16 +115,16 @@ public class FluidStorageCoFH implements IFluidHandler, IFluidStackHolder, IReso
     }
 
     // region NBT
-    public FluidStorageCoFH read(CompoundTag nbt) {
+    public FluidStorageCoFH read(HolderLookup.Provider registries, CompoundTag nbt) {
 
-        FluidStack fluid = FluidStack.loadFluidStackFromNBT(nbt);
+        FluidStack fluid = StackData.readFluid(registries, nbt);
         setFluidStack(fluid);
         return this;
     }
 
-    public CompoundTag write(CompoundTag nbt) {
+    public CompoundTag write(HolderLookup.Provider registries, CompoundTag nbt) {
 
-        fluid.writeToNBT(nbt);
+        StackData.writeFluid(registries, fluid, nbt);
         nbt.putInt(TAG_CAPACITY, baseCapacity);
         return nbt;
     }
@@ -178,7 +180,7 @@ public class FluidStorageCoFH implements IFluidHandler, IFluidStackHolder, IReso
             return Math.min(capacity - fluid.getAmount(), resource.getAmount());
         }
         if (fluid.isEmpty()) {
-            setFluidStack(new FluidStack(resource, Math.min(capacity, resource.getAmount())));
+            setFluidStack(resource.copyWithAmount(Math.min(capacity, resource.getAmount())));
             return fluid.getAmount();
         }
         if (!fluid.isFluidEqual(resource)) {
@@ -216,7 +218,7 @@ public class FluidStorageCoFH implements IFluidHandler, IFluidStackHolder, IReso
         if (fluid.getAmount() < drained) {
             drained = fluid.getAmount();
         }
-        FluidStack stack = new FluidStack(fluid, drained);
+        FluidStack stack = fluid.copyWithAmount(drained);
         if (action.execute() && !isCreative()) {
             fluid.shrink(drained);
             if (fluid.isEmpty()) {

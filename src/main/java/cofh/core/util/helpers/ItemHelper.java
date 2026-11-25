@@ -3,12 +3,18 @@ package cofh.core.util.helpers;
 import cofh.core.common.item.ILeftClickHandlerItem;
 import cofh.core.common.item.IMultiModeItem;
 import com.google.common.base.Strings;
+import com.google.common.collect.Sets;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
+
+import java.util.Objects;
 
 import java.util.function.Predicate;
 
@@ -95,8 +101,8 @@ public final class ItemHelper {
     // region NBT TAGS
     public static ItemStack copyTag(ItemStack container, ItemStack other) {
 
-        if (!other.isEmpty() && other.hasTag()) {
-            container.setTag(other.getTag().copy());
+        if (!other.isEmpty()) {
+            container.applyComponents(other.getComponentsPatch());
         }
         return container;
     }
@@ -120,7 +126,7 @@ public final class ItemHelper {
     // region COMPARISON
     public static boolean itemsEqualWithTags(ItemStack stackA, ItemStack stackB) {
 
-        return ItemStack.isSameItemSameTags(stackA, stackB);
+        return ItemStack.isSameItemSameComponents(stackA, stackB);
     }
 
     public static boolean itemsEqual(ItemStack stackA, ItemStack stackB) {
@@ -128,60 +134,35 @@ public final class ItemHelper {
         return ItemStack.isSameItem(stackA, stackB);
     }
 
-    /**
-     * Compares item, meta, size and nbt of two stacks while ignoring nbt tag keys provided.
-     * This is useful in shouldCauseReequipAnimation overrides.
-     *
-     * @param stackA          first stack to compare
-     * @param stackB          second stack to compare
-     * @param nbtTagsToIgnore tag keys to ignore when comparing the stacks
-     */
-    public static boolean areItemStacksEqualIgnoreTags(ItemStack stackA, ItemStack stackB, String... nbtTagsToIgnore) {
+    public static boolean areItemStacksEqualIgnoreTags(ItemStack first, ItemStack second, String... fields) {
 
-        if (stackA.isEmpty() && stackB.isEmpty()) {
-            return true;
-        }
-        if (stackA.isEmpty() || stackB.isEmpty()) {
-            return false;
-        }
-        if (stackA.getItem() != stackB.getItem()) {
-            return false;
-        }
-        if (stackA.getDamageValue() != stackB.getDamageValue()) {
-            return false;
-        }
-        if (stackA.getCount() != stackB.getCount()) {
-            return false;
-        }
-        if (stackA.getTag() == null && stackB.getTag() == null) {
-            return true;
-        }
-        if (stackA.getTag() == null || stackB.getTag() == null) {
-            return false;
-        }
-        int numberOfKeys = stackA.getTag().getAllKeys().size();
-        if (numberOfKeys != stackB.getTag().getAllKeys().size()) {
-            return false;
-        }
+        return matchesIgnoringData(first, second, null, fields);
+    }
 
-        CompoundTag tagA = stackA.getTag();
-        CompoundTag tagB = stackB.getTag();
+    /** Compares stack identity, count and components while ignoring the selected storage data. */
+    public static boolean matchesIgnoringData(ItemStack first, ItemStack second, DataComponentType<?> ignoredComponent, String... fields) {
 
-        String[] keys = new String[numberOfKeys];
-        keys = tagA.getAllKeys().toArray(keys);
-
-        a:
-        for (int i = 0; i < numberOfKeys; ++i) {
-            for (int j = 0; j < nbtTagsToIgnore.length; ++j) {
-                if (nbtTagsToIgnore[j].equals(keys[i])) {
-                    continue a;
-                }
-            }
-            if (!tagA.getCompound(keys[i]).equals(tagB.getCompound(keys[i]))) {
+        if (first.isEmpty() || second.isEmpty()) {
+            return first.isEmpty() && second.isEmpty();
+        }
+        if (!ItemStack.isSameItem(first, second) || first.getCount() != second.getCount()) {
+            return false;
+        }
+        var firstComponents = first.getComponents();
+        var secondComponents = second.getComponents();
+        for (DataComponentType<?> type : Sets.union(firstComponents.keySet(), secondComponents.keySet())) {
+            if (type != DataComponents.CUSTOM_DATA && type != ignoredComponent
+                    && !Objects.equals(firstComponents.get(type), secondComponents.get(type))) {
                 return false;
             }
         }
-        return true;
+        CompoundTag firstData = first.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        CompoundTag secondData = second.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        for (String field : fields) {
+            firstData.remove(field);
+            secondData.remove(field);
+        }
+        return firstData.equals(secondData);
     }
     // endregion
 

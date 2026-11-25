@@ -9,7 +9,7 @@ public class HoeItemCoFH extends HoeItem implements ICoFHItem {
 
     public HoeItemCoFH(Tier tier, int attackDamageIn, float attackSpeedIn, Properties builder) {
 
-        super(tier, attackDamageIn, attackSpeedIn, builder);
+        super(tier, builder.attributes(createAttributes(tier, attackDamageIn, attackSpeedIn)));
     }
 
     // region DISPLAY

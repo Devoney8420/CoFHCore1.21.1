@@ -1,6 +1,7 @@
 package cofh.core.common.network.data.server;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
@@ -11,15 +12,16 @@ import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 public record ItemRayTraceEntityPayload(InteractionHand hand, Vec3 origin, int targetId, Vec3 offset,
                                         float power) implements CustomPacketPayload {
 
-    public static final ResourceLocation ID = new ResourceLocation(ID_COFH_CORE, "item_ray_trace_entity_packet");
+    public static final Type<ItemRayTraceEntityPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "item_ray_trace_entity_packet"));
+
+    public static final StreamCodec<FriendlyByteBuf, ItemRayTraceEntityPayload> STREAM_CODEC = StreamCodec.ofMember(ItemRayTraceEntityPayload::write, ItemRayTraceEntityPayload::new);
 
     public ItemRayTraceEntityPayload(final FriendlyByteBuf buf) {
 
         this(buf.readEnum(InteractionHand.class), buf.readVec3(), buf.readVarInt(), buf.readVec3(), buf.readFloat());
     }
 
-    @Override
-    public void write(FriendlyByteBuf buf) {
+    private void write(FriendlyByteBuf buf) {
 
         buf.writeEnum(hand);
         buf.writeVec3(origin);
@@ -29,9 +31,9 @@ public record ItemRayTraceEntityPayload(InteractionHand hand, Vec3 origin, int t
     }
 
     @Override
-    public ResourceLocation id() {
+    public Type<ItemRayTraceEntityPayload> type() {
 
-        return ID;
+        return TYPE;
     }
 
 }

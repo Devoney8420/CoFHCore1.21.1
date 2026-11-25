@@ -3,6 +3,8 @@ package cofh.core.common.entity;
 import cofh.core.common.item.KnifeItem;
 import cofh.lib.util.Utils;
 import cofh.lib.util.helpers.MathHelper;
+import cofh.lib.util.helpers.StackData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -42,24 +44,26 @@ public class ThrownKnife extends AbstractArrow {
 
     public ThrownKnife(EntityType<? extends AbstractArrow> type, Level worldIn) {
 
-        super(type, worldIn, ItemStack.EMPTY);
+        super(type, worldIn);
     }
 
     public ThrownKnife(EntityType<? extends AbstractArrow> type, Level worldIn, ItemStack stack) {
 
-        super(type, worldIn, stack);
+        super(type, worldIn);
+        this.pickupItemStack = stack.copyWithCount(1);
+        this.entityData.set(DATA_ITEM_STACK, this.pickupItemStack);
     }
 
     public ThrownKnife(Level world, double x, double y, double z, ItemStack stack) {
 
-        super(THROWN_KNIFE.get(), x, y, z, world, stack);
-        this.entityData.set(DATA_ITEM_STACK, stack.copy());
+        super(THROWN_KNIFE.get(), x, y, z, world, stack.copyWithCount(1), null);
+        this.entityData.set(DATA_ITEM_STACK, stack.copyWithCount(1));
     }
 
     public ThrownKnife(Level world, LivingEntity owner, ItemStack stack) {
 
-        super(THROWN_KNIFE.get(), owner, world, stack);
-        this.entityData.set(DATA_ITEM_STACK, stack.copy());
+        super(THROWN_KNIFE.get(), owner, world, stack.copyWithCount(1), null);
+        this.entityData.set(DATA_ITEM_STACK, stack.copyWithCount(1));
     }
 
     @Override
@@ -69,10 +73,16 @@ public class ThrownKnife extends AbstractArrow {
     }
 
     @Override
-    protected void defineSynchedData() {
+    protected ItemStack getDefaultPickupItem() {
 
-        super.defineSynchedData();
-        this.entityData.define(DATA_ITEM_STACK, ItemStack.EMPTY);
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+
+        super.defineSynchedData(builder);
+        builder.define(DATA_ITEM_STACK, ItemStack.EMPTY);
     }
 
     @Override
@@ -129,16 +139,15 @@ public class ThrownKnife extends AbstractArrow {
         hitTime = 4;
         Entity target = result.getEntity();
         ItemStack stack = getPickupItem();
-        if (stack.getItem() instanceof KnifeItem) {
+        if (stack.getItem() instanceof KnifeItem knife && level() instanceof ServerLevel serverLevel) {
             float velocity = (float) this.getDeltaMovement().length();
-            float damage = ((KnifeItem) stack.getItem()).getDamage();
+            float damage = knife.getThrownDamage();
 
             damage = (float) MathHelper.clamp(velocity * damage, 0.0D, damage * 3);
-            if (target instanceof LivingEntity) {
-                damage += EnchantmentHelper.getDamageBonus(stack, ((LivingEntity) target).getMobType());
-            }
+            var source = this.damageSource();
+            damage = EnchantmentHelper.modifyDamage(serverLevel, stack, target, source, damage);
             Entity owner = this.getOwner();
-            if (target.hurt(this.damageSource(), damage)) {
+            if (target.hurt(source, damage)) {
                 if (target.getType() == EntityType.ENDERMAN) {
                     return;
                 }
@@ -146,15 +155,12 @@ public class ThrownKnife extends AbstractArrow {
                     target = ((PartEntity<?>) target).getParent();
                 }
                 if (target instanceof LivingEntity livingTarget) {
-                    if (owner instanceof LivingEntity) {
-                        EnchantmentHelper.doPostHurtEffects(livingTarget, owner);
-                        EnchantmentHelper.doPostDamageEffects((LivingEntity) owner, livingTarget);
-                        if (owner instanceof Player player) {
-                            stack.hurtEnemy(livingTarget, player);
-                        }
+                    EnchantmentHelper.doPostAttackEffectsWithItemSource(serverLevel, livingTarget, source, stack);
+                    if (owner instanceof ServerPlayer player && !player.getAbilities().instabuild) {
+                        stack.hurtAndBreak(1, serverLevel, player, item -> {});
+                        this.entityData.set(DATA_ITEM_STACK, stack, true);
                     }
                     this.doPostHurtEffects(livingTarget);
-                    target.setSecondsOnFire(4 * Utils.getItemEnchantmentLevel(Enchantments.FIRE_ASPECT, stack));
                 }
             }
             this.setDeltaMovement(this.getDeltaMovement().multiply(-0.01D, -0.1D, -0.01D));
@@ -172,7 +178,7 @@ public class ThrownKnife extends AbstractArrow {
     public void playerTouch(Player player) {
 
         Entity entity = this.getOwner();
-        if (entity == null || entity.getUUID() == player.getUUID()) {
+        if (entity == null || entity.getUUID().equals(player.getUUID())) {
             super.playerTouch(player);
         }
     }
@@ -181,17 +187,18 @@ public class ThrownKnife extends AbstractArrow {
     public void readAdditionalSaveData(CompoundTag nbt) {
 
         super.readAdditionalSaveData(nbt);
-        if (nbt.contains("Knife", TAG_COMPOUND)) {
-            this.entityData.set(DATA_ITEM_STACK, ItemStack.of(nbt.getCompound("Knife")));
+        if (this.pickupItemStack.isEmpty() && nbt.contains("Knife", TAG_COMPOUND)) {
+            this.pickupItemStack = StackData.readItem(registryAccess(), nbt.getCompound("Knife"));
         }
-        this.hitTime = nbt.getInt("HitTime");
+        this.entityData.set(DATA_ITEM_STACK, this.pickupItemStack);
+        this.hitTime = nbt.contains("HitTime") ? nbt.getInt("HitTime") : -1;
     }
 
     @Override
     public void addAdditionalSaveData(CompoundTag nbt) {
 
         super.addAdditionalSaveData(nbt);
-        nbt.put("Knife", getPickupItem().save(new CompoundTag()));
+        nbt.put("Knife", StackData.writeItem(registryAccess(), getPickupItem(), new CompoundTag()));
         nbt.putInt("HitTime", this.hitTime);
     }
 
@@ -214,6 +221,6 @@ public class ThrownKnife extends AbstractArrow {
         return this.level.damageSources().source(KNIFE_DAMAGE, this, getOwner());
     }
 
-    protected static final ResourceKey<DamageType> KNIFE_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(ID_COFH_CORE, "knife"));
+    protected static final ResourceKey<DamageType> KNIFE_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "knife"));
 
 }

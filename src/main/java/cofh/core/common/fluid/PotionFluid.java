@@ -1,38 +1,40 @@
 package cofh.core.common.fluid;
 
-import cofh.core.util.helpers.FluidHelper;
 import cofh.lib.common.fluid.FluidCoFH;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentHolder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.common.MutableDataComponentHolder;
 import net.neoforged.neoforge.common.SoundActions;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static cofh.core.CoFHCore.FLUIDS;
 import static cofh.core.CoFHCore.FLUID_TYPES;
 import static cofh.core.util.references.CoreIDs.ID_FLUID_POTION;
-import static cofh.lib.util.constants.NBTTags.TAG_POTION;
 
 public class PotionFluid extends FluidCoFH {
 
@@ -75,17 +77,17 @@ public class PotionFluid extends FluidCoFH {
         @Override
         public Component getDescription(FluidStack stack) {
 
-            Potion potion = PotionUtils.getPotion(stack.getTag());
-            if (potion == Potions.EMPTY || potion == Potions.WATER) {
+            PotionContents contents = potionContents(stack);
+            if (contents.potion().isEmpty() || contents.is(Potions.WATER)) {
                 return super.getDescription(stack);
             }
-            return Component.translatable(potion.getName(Items.POTION.getDescriptionId() + ".effect."));
+            return Component.translatable(Potion.getName(contents.potion(), Items.POTION.getDescriptionId() + ".effect."));
         }
 
         @Override
         public Rarity getRarity(FluidStack stack) {
 
-            return FluidHelper.getPotionFromFluidTag(stack.getTag()).getEffects().isEmpty() ? Rarity.COMMON : Rarity.UNCOMMON;
+            return potionContents(stack).hasEffects() ? Rarity.UNCOMMON : Rarity.COMMON;
         }
 
         @Override
@@ -94,8 +96,8 @@ public class PotionFluid extends FluidCoFH {
             consumer.accept(new IClientFluidTypeExtensions() {
 
                 private static final ResourceLocation
-                        STILL = new ResourceLocation("cofh_core:block/fluids/potion_still"),
-                        FLOW = new ResourceLocation("cofh_core:block/fluids/potion_flow");
+                        STILL = ResourceLocation.parse("cofh_core:block/fluids/potion_still"),
+                        FLOW = ResourceLocation.parse("cofh_core:block/fluids/potion_flow");
 
                 @Override
                 public int getTintColor(FluidStack stack) {
@@ -121,25 +123,34 @@ public class PotionFluid extends FluidCoFH {
     // region HELPERS
     public static int DEFAULT_COLOR = 0xF800F8;
 
+    public static PotionContents potionContents(FluidStack stack) {
+
+        if (stack.is(Fluids.WATER)) {
+            return stack.getOrDefault(DataComponents.POTION_CONTENTS, new PotionContents(Potions.WATER));
+        }
+        return stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+    }
+
     public static int getPotionColor(FluidStack stack) {
 
-        CompoundTag tag = stack.getTag();
-        if (tag != null && tag.contains(PotionUtils.TAG_CUSTOM_POTION_COLOR, 99)) {
-            return tag.getInt(PotionUtils.TAG_CUSTOM_POTION_COLOR);
-        } else {
-            return FluidHelper.getPotionFromFluidTag(stack.getTag()) == Potions.EMPTY ? DEFAULT_COLOR : PotionUtils.getColor(PotionUtils.getAllEffects(stack.getTag()));
-        }
+        PotionContents contents = potionContents(stack);
+        return contents.potion().isEmpty() && !contents.hasEffects() && contents.customColor().isEmpty()
+                ? DEFAULT_COLOR : contents.getColor();
     }
 
     public static FluidStack getPotionAsFluid(int amount, Potion type, boolean hasCustom) {
 
-        if (type == null) {
+        var holder = potionHolder(type);
+        if (amount <= 0 || holder.isEmpty()) {
             return FluidStack.EMPTY;
         }
-        if (type == Potions.WATER && !hasCustom) {
-            return new FluidStack(Fluids.WATER, amount);
+        PotionContents contents = new PotionContents(holder.get());
+        if (contents.is(Potions.WATER) && hasCustom) {
+            FluidStack stack = new FluidStack(INSTANCE.stillFluid.get(), amount);
+            stack.set(DataComponents.POTION_CONTENTS, contents);
+            return stack;
         }
-        return addPotionToFluidStack(new FluidStack(INSTANCE.stillFluid.get(), amount), type);
+        return getPotionAsFluid(amount, contents);
     }
 
     public static FluidStack getPotionAsFluid(int amount, Potion type) {
@@ -147,128 +158,106 @@ public class PotionFluid extends FluidCoFH {
         return getPotionAsFluid(amount, type, false);
     }
 
-    public static FluidStack addPotionToFluidStack(FluidStack stack, Potion type) {
+    public static FluidStack getPotionAsFluid(int amount, PotionContents contents) {
 
-        ResourceLocation resourceLoc = BuiltInRegistries.POTION.getKey(type);
-        // NOTE: This can actually happen.
-        if (resourceLoc == null) {
+        if (amount <= 0) {
             return FluidStack.EMPTY;
         }
-        stack.getOrCreateTag().putString(TAG_POTION, resourceLoc.toString());
+        if (contents.is(Potions.WATER) && contents.customColor().isEmpty()) {
+            return new FluidStack(Fluids.WATER, amount);
+        }
+        FluidStack stack = new FluidStack(INSTANCE.stillFluid.get(), amount);
+        stack.set(DataComponents.POTION_CONTENTS, contents);
         return stack;
+    }
+
+    public static FluidStack addPotionToFluidStack(FluidStack stack, Potion type) {
+
+        var holder = potionHolder(type);
+        if (holder.isEmpty() || stack.isEmpty()) {
+            return FluidStack.EMPTY;
+        }
+        stack.set(DataComponents.POTION_CONTENTS, potionContents(stack).withPotion(holder.get()));
+        return stack;
+    }
+
+    private static Optional<Holder.Reference<Potion>> potionHolder(Potion type) {
+
+        return type == null ? Optional.empty() : BuiltInRegistries.POTION.getResourceKey(type).flatMap(BuiltInRegistries.POTION::getHolder);
     }
 
     public static FluidStack setCustomEffects(FluidStack stack, Collection<MobEffectInstance> effects) {
 
-        if (stack.isEmpty() || effects.isEmpty()) {
-            return stack;
+        if (!stack.isEmpty() && !effects.isEmpty()) {
+            PotionContents contents = potionContents(stack);
+            List<MobEffectInstance> combined = new ArrayList<>(contents.customEffects());
+            effects.forEach(effect -> combined.add(new MobEffectInstance(effect)));
+            stack.set(DataComponents.POTION_CONTENTS, new PotionContents(contents.potion(), contents.customColor(), List.copyOf(combined)));
         }
-        CompoundTag compoundtag = stack.getOrCreateTag();
-        ListTag listtag = compoundtag.getList(PotionUtils.TAG_CUSTOM_POTION_EFFECTS, 9);
-        for (MobEffectInstance mobeffectinstance : effects) {
-            listtag.add(mobeffectinstance.save(new CompoundTag()));
-        }
-        compoundtag.put(PotionUtils.TAG_CUSTOM_POTION_EFFECTS, listtag);
         return stack;
     }
 
     public static Collection<MobEffectInstance> getCustomEffects(FluidStack stack) {
 
-        if (stack.isEmpty() || !stack.hasTag()) {
-            return Collections.emptyList();
-        }
-        return PotionUtils.getCustomEffects(stack.getOrCreateTag());
+        return potionContents(stack).customEffects().stream().map(MobEffectInstance::new).toList();
     }
 
     public static FluidStack setCustomColor(FluidStack stack, int color) {
 
-        stack.getOrCreateTag().putInt(PotionUtils.TAG_CUSTOM_POTION_COLOR, color);
+        if (!stack.isEmpty()) {
+            withCustomColor(stack, color);
+        }
         return stack;
     }
 
     public static ItemStack setCustomColor(ItemStack stack, int color) {
 
-        stack.getOrCreateTag().putInt(PotionUtils.TAG_CUSTOM_POTION_COLOR, color);
+        withCustomColor(stack, color);
         return stack;
+    }
+
+    private static void withCustomColor(MutableDataComponentHolder stack, int color) {
+
+        PotionContents contents = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+        stack.set(DataComponents.POTION_CONTENTS, new PotionContents(contents.potion(), Optional.of(color), contents.customEffects()));
     }
 
     public static FluidStack getPotionFluidFromItem(int amount, ItemStack stack) {
 
-        Item item = stack.getItem();
-
-        if (item.equals(Items.POTION)) {
-            Collection<MobEffectInstance> custom = PotionUtils.getCustomEffects(stack);
-            FluidStack fluid = setCustomEffects(getPotionAsFluid(amount, PotionUtils.getPotion(stack), !custom.isEmpty()), custom);
-            int color = PotionUtils.getColor(stack);
-            if (color != PotionUtils.getColor(PotionUtils.getMobEffects(stack))) {
-                setCustomColor(fluid, color);
-            }
-            if (stack.getTag() != null) {
-                if (stack.getTag().contains("HideFlags")) {
-                    fluid.getOrCreateTag().putInt("HideFlags", stack.getTag().getInt("HideFlags"));
-                }
-                if (stack.getTag().contains("display")) {
-                    fluid.getOrCreateTag().put("display", stack.getTag().getCompound("display").copy());
-                }
-            }
-
-            return fluid;
+        if (!stack.is(Items.POTION)) {
+            return FluidStack.EMPTY;
         }
-        return FluidStack.EMPTY;
+        FluidStack fluid = getPotionAsFluid(amount, stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY));
+        if (!fluid.isEmpty()) {
+            copyDisplay(stack, fluid);
+        }
+        return fluid;
     }
 
     public static ItemStack getItemFromPotionFluid(FluidStack fluid) {
 
-        ItemStack stack = PotionUtils.setCustomEffects(PotionUtils.setPotion(new ItemStack(Items.POTION), FluidHelper.getPotionFromFluid(fluid)), getCustomEffects(fluid));
-        int color = getPotionColor(fluid);
-        if (color != PotionUtils.getColor(stack)) {
-            setCustomColor(stack, color);
-        }
-        if (fluid.getTag() != null) {
-            if (fluid.getTag().contains("HideFlags")) {
-                stack.getOrCreateTag().putInt("HideFlags", fluid.getTag().getInt("HideFlags"));
-            }
-            if (fluid.getTag().contains("display")) {
-                stack.getOrCreateTag().put("display", fluid.getTag().getCompound("display").copy());
-            }
-        }
+        ItemStack stack = new ItemStack(Items.POTION);
+        stack.set(DataComponents.POTION_CONTENTS, potionContents(fluid));
+        copyDisplay(fluid, stack);
         return stack;
     }
+
+    private static void copyDisplay(DataComponentHolder source, MutableDataComponentHolder target) {
+
+        copyComponent(source, target, DataComponents.CUSTOM_NAME);
+        copyComponent(source, target, DataComponents.ITEM_NAME);
+        copyComponent(source, target, DataComponents.LORE);
+        copyComponent(source, target, DataComponents.DYED_COLOR);
+        copyComponent(source, target, DataComponents.HIDE_TOOLTIP);
+        copyComponent(source, target, DataComponents.HIDE_ADDITIONAL_TOOLTIP);
+    }
+
+    private static <T> void copyComponent(DataComponentHolder source, MutableDataComponentHolder target, DataComponentType<T> type) {
+
+        T value = source.get(type);
+        if (value != null) {
+            target.set(type, value);
+        }
+    }
     // endregion
-
-    //    protected static class PotionFluidAttributes extends FluidAttributes {
-    //
-    //        protected PotionFluidAttributes(Builder builder, Fluid fluid) {
-    //
-    //            super(builder, fluid);
-    //        }
-    //
-    //        @Override
-    //        public Component getDisplayName(FluidStack stack) {
-    //
-    //            Potion potion = PotionUtils.getPotion(stack.getTag());
-    //            if (potion == Potions.EMPTY || potion == Potions.WATER) {
-    //                return super.getDisplayName(stack);
-    //            }
-    //            return new Component.translatable(potion.getName(Items.POTION.getDescriptionId() + ".effect."));
-    //        }
-    //
-    //        public Rarity getRarity(FluidStack stack) {
-    //
-    //            return FluidHelper.getPotionFromFluidTag(stack.getTag()).getEffects().isEmpty() ? Rarity.COMMON : Rarity.UNCOMMON;
-    //        }
-    //
-    //        @Override
-    //        public int getColor(FluidStack stack) {
-    //
-    //            return 0xFF000000 | getPotionColor(stack);
-    //        }
-    //
-    //        public static Builder builder(ResourceLocation stillTexture, ResourceLocation flowingTexture) {
-    //
-    //            return new Builder(stillTexture, flowingTexture, PotionFluidAttributes::new) {};
-    //        }
-    //
-    //    }
-
 }

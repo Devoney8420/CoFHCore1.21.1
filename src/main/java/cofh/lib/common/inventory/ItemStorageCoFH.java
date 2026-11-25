@@ -3,6 +3,8 @@ package cofh.lib.common.inventory;
 import cofh.core.util.helpers.ItemHelper;
 import cofh.lib.api.IResourceStorage;
 import cofh.lib.api.inventory.IItemStackHolder;
+import cofh.lib.util.helpers.StackData;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -123,39 +125,17 @@ public class ItemStorageCoFH implements IItemHandler, IItemStackHolder, IResourc
     }
 
     // region NBT
-    public ItemStorageCoFH read(CompoundTag nbt) {
+    public ItemStorageCoFH read(HolderLookup.Provider registries, CompoundTag nbt) {
 
-        item = loadItemStack(nbt);
+        item = StackData.readItem(registries, nbt);
         return this;
     }
 
-    public CompoundTag write(CompoundTag nbt) {
+    public CompoundTag write(HolderLookup.Provider registries, CompoundTag nbt) {
 
-        saveItemStack(item, nbt);
-        return nbt;
+        return StackData.writeItem(registries, item, nbt);
     }
     // endregion
-
-    public static ItemStack loadItemStack(CompoundTag nbt) {
-
-        ItemStack retStack = ItemStack.of(nbt);
-        if (nbt.contains("IntCount")) {
-            int storedCount = nbt.getInt("IntCount");
-            if (retStack.getCount() < storedCount) {
-                retStack.setCount(storedCount);
-            }
-        }
-        return retStack;
-    }
-
-    protected final void saveItemStack(ItemStack stack, CompoundTag nbt) {
-
-        stack.save(nbt);
-        if (stack.getCount() > Byte.MAX_VALUE) {
-            nbt.putInt("IntCount", stack.getCount());
-        }
-    }
-
     // region IItemStackHolder
     @Override
     public ItemStack getItemStack() {

@@ -1,11 +1,15 @@
 package cofh.core.util.helpers;
 
+import cofh.core.common.block.EntityBlockCoFH;
 import cofh.core.common.item.IAugmentableItem;
 import cofh.lib.util.helpers.MathHelper;
+import cofh.lib.util.helpers.StackData;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -115,14 +119,17 @@ public final class AugmentableHelper {
 
     public static float getPropertyWithDefault(ItemStack container, String key, float defaultValue) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        return subTag == null ? defaultValue : getAttributeModWithDefault(subTag, key, defaultValue);
+        return getAttributeModWithDefault(getProperties(container), key, defaultValue);
     }
 
     public static String getPropertyWithDefault(ItemStack container, String key, String defaultValue) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        return subTag == null ? defaultValue : getAttributeModWithDefault(subTag, key, defaultValue);
+        return getAttributeModWithDefault(getProperties(container), key, defaultValue);
+    }
+
+    private static CompoundTag getProperties(ItemStack container) {
+
+        return container.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompound(TAG_PROPERTIES);
     }
 
     // endregion
@@ -130,51 +137,45 @@ public final class AugmentableHelper {
     // region INTERNAL HELPERS
     private static void writeAugmentsToItem(ItemStack stack, ListTag list) {
 
-        CompoundTag nbt = stack.getTagElement(TAG_BLOCK_ENTITY);
-        if (nbt != null) {
-            nbt.put(TAG_AUGMENTS, list);
-            return;
+        if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof EntityBlockCoFH block) {
+            CompoundTag blockData = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
+            blockData.put(TAG_AUGMENTS, list);
+            BlockItem.setBlockEntityData(stack, block.getBlockEntityType(), blockData);
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(TAG_AUGMENTS));
+        } else if (stack.has(DataComponents.BLOCK_ENTITY_DATA)) {
+            CustomData.update(DataComponents.BLOCK_ENTITY_DATA, stack, tag -> tag.put(TAG_AUGMENTS, list));
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(TAG_AUGMENTS));
+        } else {
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put(TAG_AUGMENTS, list));
         }
-        if (stack.getItem() instanceof BlockItem) {
-            nbt = new CompoundTag();
-            nbt.put(TAG_AUGMENTS, list);
-            stack.addTagElement(TAG_BLOCK_ENTITY, nbt);
-            return;
-        }
-        stack.addTagElement(TAG_AUGMENTS, list);
     }
 
     private static List<ItemStack> getAugments(ListTag list) {
 
-        ArrayList<ItemStack> ret = new ArrayList<>();
+        ArrayList<ItemStack> stacks = new ArrayList<>(list.size());
+        var registries = StackData.builtInRegistries();
         for (int i = 0; i < list.size(); ++i) {
-            ret.add(ItemStack.of(list.getCompound(i)));
+            stacks.add(StackData.readItem(registries, list.getCompound(i)));
         }
-        return ret.isEmpty() ? Collections.emptyList() : ret;
+        return stacks.isEmpty() ? Collections.emptyList() : stacks;
     }
 
     private static ListTag getAugmentNBT(ItemStack stack) {
 
-        if (stack.getTag() == null) {
-            return new ListTag();
+        CompoundTag blockData = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
+        if (blockData.contains(TAG_AUGMENTS)) {
+            return blockData.getList(TAG_AUGMENTS, TAG_COMPOUND);
         }
-        CompoundTag nbt = stack.getTagElement(TAG_BLOCK_ENTITY);
-        if (nbt != null) {
-            return nbt.contains(TAG_AUGMENTS) ? nbt.getList(TAG_AUGMENTS, TAG_COMPOUND) : new ListTag();
-        }
-        return stack.getTag().getList(TAG_AUGMENTS, TAG_COMPOUND);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getList(TAG_AUGMENTS, TAG_COMPOUND);
     }
 
     private static ListTag convertAugments(List<ItemStack> augments) {
 
         ListTag list = new ListTag();
+        var registries = StackData.builtInRegistries();
         for (ItemStack augment : augments) {
-            // Empty slots are intentionally written.
-            //if (!augment.isEmpty()) {
-            list.add(augment.save(new CompoundTag()));
-            //}
+            list.add(StackData.writeItem(registries, augment, new CompoundTag()));
         }
         return list;
     }
-    // endregion
 }

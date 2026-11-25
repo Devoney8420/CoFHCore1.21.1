@@ -2,6 +2,7 @@ package cofh.core.init;
 
 import cofh.core.common.effect.*;
 import cofh.lib.common.effect.MobEffectCoFH;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -10,7 +11,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 
 import static cofh.core.CoFHCore.MOB_EFFECTS;
 import static cofh.core.util.references.CoreIDs.*;
-import static cofh.lib.util.Constants.*;
+import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 
 public class CoreMobEffects {
 
@@ -38,9 +39,9 @@ public class CoreMobEffects {
     public static final DeferredHolder<MobEffect, MobEffect> ENDERFERENCE = MOB_EFFECTS.register(ID_EFFECT_ENDERFERENCE, () -> new MobEffectCoFH(MobEffectCategory.NEUTRAL, 0x093755)); // 0x1B574D));
     public static final DeferredHolder<MobEffect, MobEffect> SLIMED = MOB_EFFECTS.register(ID_EFFECT_SLIMED, () -> new MobEffectCoFH(MobEffectCategory.NEUTRAL, 0x8CD782));
 
-    public static final DeferredHolder<MobEffect, MobEffect> CHILLED = MOB_EFFECTS.register(ID_EFFECT_CHILLED, () -> new ChilledMobEffect(MobEffectCategory.HARMFUL, 0x86AEFD).addAttributeModifier(Attributes.MOVEMENT_SPEED, UUID_EFFECT_CHILLED_MOVEMENT_SPEED.toString(), -0.10D, AttributeModifier.Operation.MULTIPLY_TOTAL).addAttributeModifier(Attributes.ATTACK_SPEED, UUID_EFFECT_CHILLED_ATTACK_SPEED.toString(), -0.20D, AttributeModifier.Operation.MULTIPLY_TOTAL));
-    public static final DeferredHolder<MobEffect, MobEffect> SHOCKED = MOB_EFFECTS.register(ID_EFFECT_SHOCKED, () -> new ShockedMobEffect(MobEffectCategory.HARMFUL, 0xFFF4A5).addAttributeModifier(Attributes.ATTACK_DAMAGE, UUID_EFFECT_SHOCKED_ATTACK_DAMAGE.toString(), -3.0D, AttributeModifier.Operation.ADDITION));
-    public static final DeferredHolder<MobEffect, MobEffect> SUNDERED = MOB_EFFECTS.register(ID_EFFECT_SUNDERED, () -> new MobEffectCoFH(MobEffectCategory.HARMFUL, 0x8C6A5C).addAttributeModifier(Attributes.ARMOR, UUID_EFFECT_SUNDERED_ARMOR.toString(), -0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL).addAttributeModifier(Attributes.ARMOR_TOUGHNESS, UUID_EFFECT_SUNDERED_ARMOR_TOUGHNESS.toString(), -0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL));
+    public static final DeferredHolder<MobEffect, MobEffect> CHILLED = MOB_EFFECTS.register(ID_EFFECT_CHILLED, () -> new ChilledMobEffect(MobEffectCategory.HARMFUL, 0x86AEFD).addAttributeModifier(Attributes.MOVEMENT_SPEED, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "chilled_movement_speed"), -0.10D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL).addAttributeModifier(Attributes.ATTACK_SPEED, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "chilled_attack_speed"), -0.20D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    public static final DeferredHolder<MobEffect, MobEffect> SHOCKED = MOB_EFFECTS.register(ID_EFFECT_SHOCKED, () -> new ShockedMobEffect(MobEffectCategory.HARMFUL, 0xFFF4A5).addAttributeModifier(Attributes.ATTACK_DAMAGE, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "shocked_attack_damage"), -3.0D, AttributeModifier.Operation.ADD_VALUE));
+    public static final DeferredHolder<MobEffect, MobEffect> SUNDERED = MOB_EFFECTS.register(ID_EFFECT_SUNDERED, () -> new MobEffectCoFH(MobEffectCategory.HARMFUL, 0x8C6A5C).addAttributeModifier(Attributes.ARMOR, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "sundered_armor"), -0.25D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL).addAttributeModifier(Attributes.ARMOR_TOUGHNESS, ResourceLocation.fromNamespaceAndPath(ID_COFH_CORE, "sundered_armor_toughness"), -0.25D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     public static final DeferredHolder<MobEffect, MobEffect> WRENCHED = MOB_EFFECTS.register(ID_EFFECT_WRENCHED, () -> new WrenchedMobEffect(MobEffectCategory.HARMFUL, 0xFF900A));
 
 }

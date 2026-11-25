@@ -79,13 +79,13 @@ public interface IGuiAccess {
         RenderSystem.setShaderColor(r, g, b, a);
 
         Matrix4f mat = poseStack.last().pose();
-        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        buffer.vertex(mat, x1, y2, blitOffset()).endVertex();
-        buffer.vertex(mat, x2, y2, blitOffset()).endVertex();
-        buffer.vertex(mat, x2, y1, blitOffset()).endVertex();
-        buffer.vertex(mat, x1, y1, blitOffset()).endVertex();
-        Tesselator.getInstance().end();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+
+        buffer.addVertex(mat, x1, y2, blitOffset());
+        buffer.addVertex(mat, x2, y2, blitOffset());
+        buffer.addVertex(mat, x2, y1, blitOffset());
+        buffer.addVertex(mat, x1, y1, blitOffset());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
 
     default void drawColoredModalRect(PoseStack poseStack, int x1, int y1, int x2, int y2, int color) {
@@ -111,13 +111,13 @@ public interface IGuiAccess {
         RenderSystem.setShaderColor(r, g, b, a);
 
         Matrix4f mat = poseStack.last().pose();
-        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        buffer.vertex(mat, x1, y2, blitOffset()).endVertex();
-        buffer.vertex(mat, x2, y2, blitOffset()).endVertex();
-        buffer.vertex(mat, x2, y1, blitOffset()).endVertex();
-        buffer.vertex(mat, x1, y1, blitOffset()).endVertex();
-        Tesselator.getInstance().end();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+
+        buffer.addVertex(mat, x1, y2, blitOffset());
+        buffer.addVertex(mat, x2, y2, blitOffset());
+        buffer.addVertex(mat, x2, y1, blitOffset());
+        buffer.addVertex(mat, x1, y1, blitOffset());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.disableBlend();
     }
 
@@ -132,13 +132,13 @@ public interface IGuiAccess {
         Tesselator tesselator = Tesselator.getInstance();
 
         Matrix4f mat = poseStack.last().pose();
-        BufferBuilder bufferbuilder = tesselator.getBuilder();
-        bufferbuilder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        bufferbuilder.vertex(mat, x, (y + height), blitOffset()).uv(((float) textureX * f), ((float) (textureY + height) * f)).endVertex();
-        bufferbuilder.vertex(mat, (x + width), (y + height), blitOffset()).uv(((float) (textureX + width) * f), ((float) (textureY + height) * f)).endVertex();
-        bufferbuilder.vertex(mat, (x + width), y, blitOffset()).uv(((float) (textureX + width) * f), ((float) textureY * f)).endVertex();
-        bufferbuilder.vertex(mat, x, y, blitOffset()).uv(((float) textureX * f), ((float) textureY * f)).endVertex();
-        tesselator.end();
+        BufferBuilder buffer = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+
+        buffer.addVertex(mat, x, (y + height), blitOffset()).setUv(((float) textureX * f), ((float) (textureY + height) * f));
+        buffer.addVertex(mat, (x + width), (y + height), blitOffset()).setUv(((float) (textureX + width) * f), ((float) (textureY + height) * f));
+        buffer.addVertex(mat, (x + width), y, blitOffset()).setUv(((float) (textureX + width) * f), ((float) textureY * f));
+        buffer.addVertex(mat, x, y, blitOffset()).setUv(((float) textureX * f), ((float) textureY * f));
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
 
     default void drawTexturedModalRect(GuiGraphics guiGraphics, int x, int y, int u, int v, int width, int height, float texW, float texH) {
@@ -150,15 +150,14 @@ public interface IGuiAccess {
 
         float texU = 1 / texW;
         float texV = 1 / texH;
-        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-
         Matrix4f mat = poseStack.last().pose();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        buffer.vertex(mat, x, y + height, blitOffset()).uv((u) * texU, (v + height) * texV).endVertex();
-        buffer.vertex(mat, x + width, y + height, blitOffset()).uv((u + width) * texU, (v + height) * texV).endVertex();
-        buffer.vertex(mat, x + width, y, blitOffset()).uv((u + width) * texU, (v) * texV).endVertex();
-        buffer.vertex(mat, x, y, blitOffset()).uv((u) * texU, (v) * texV).endVertex();
-        Tesselator.getInstance().end();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+
+        buffer.addVertex(mat, x, y + height, blitOffset()).setUv((u) * texU, (v + height) * texV);
+        buffer.addVertex(mat, x + width, y + height, blitOffset()).setUv((u + width) * texU, (v + height) * texV);
+        buffer.addVertex(mat, x + width, y, blitOffset()).setUv((u + width) * texU, (v) * texV);
+        buffer.addVertex(mat, x, y, blitOffset()).setUv((u) * texU, (v) * texV);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
 
 }

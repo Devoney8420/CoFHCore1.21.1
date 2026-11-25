@@ -2,6 +2,8 @@ package cofh.core.common.item;
 
 import cofh.core.util.ProxyUtils;
 import cofh.lib.api.item.ICoFHItem;
+import cofh.lib.common.item.ArmorMaterialCoFH;
+import net.minecraft.core.Holder;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -43,7 +45,17 @@ public class ArmorItemCoFH extends ArmorItem implements ICoFHItem {
 
     public ArmorItemCoFH(ArmorMaterial pMaterial, ArmorItem.Type pType, Item.Properties pProperties) {
 
-        super(pMaterial, pType, pProperties);
+        this(Holder.direct(pMaterial), pType, pProperties);
+    }
+
+    public ArmorItemCoFH(ArmorMaterialCoFH material, ArmorItem.Type type, Item.Properties properties) {
+
+        this(material.asMaterial(false), type, properties.durability(material.getDurabilityForType(type)));
+    }
+
+    public ArmorItemCoFH(Holder<ArmorMaterial> material, ArmorItem.Type type, Item.Properties properties) {
+
+        super(material, type, properties);
     }
 
     // region DISPLAY

@@ -50,7 +50,7 @@ public class ArcheryBowItemWrapper implements IArcheryBowItem {
     @Override
     public void onArrowLoosed(Player shooter) {
 
-        bowItem.hurtAndBreak(1, shooter, (entity) -> entity.broadcastBreakEvent(shooter.getUsedItemHand()));
+        bowItem.hurtAndBreak(1, shooter, net.minecraft.world.entity.LivingEntity.getSlotForHand(shooter.getUsedItemHand()));
     }
 
     @Override

@@ -3,6 +3,7 @@ package cofh.core.common.item;
 import cofh.lib.api.item.IInventoryContainerItem;
 import cofh.lib.common.inventory.ItemStorageCoFH;
 import cofh.lib.common.inventory.SimpleItemInv;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,16 +26,16 @@ public class InventoryContainerItem extends ItemCoFH implements IInventoryContai
         this.slots = slots;
     }
 
-    protected SimpleItemInv readInventoryFromNBT(ItemStack container) {
+    protected SimpleItemInv readInventoryFromNBT(ItemStack container, HolderLookup.Provider registries) {
 
-        CompoundTag containerTag = getOrCreateInvTag(container);
+        CompoundTag containerTag = getInventoryTag(container);
         int numSlots = getContainerSlots(container);
         ArrayList<ItemStorageCoFH> invSlots = new ArrayList<>(numSlots);
         for (int i = 0; i < numSlots; ++i) {
             invSlots.add(new ItemStorageCoFH());
         }
         SimpleItemInv inventory = new SimpleItemInv(invSlots);
-        inventory.read(containerTag);
+        inventory.read(registries, containerTag);
         return inventory;
     }
 
@@ -46,7 +47,7 @@ public class InventoryContainerItem extends ItemCoFH implements IInventoryContai
 
     // region IInventoryContainerItem
     @Override
-    public SimpleItemInv getContainerInventory(ItemStack container) {
+    public SimpleItemInv getContainerInventory(ItemStack container, HolderLookup.Provider registries) {
 
         SimpleItemInv ret = INVENTORIES.get(container);
 
@@ -56,7 +57,7 @@ public class InventoryContainerItem extends ItemCoFH implements IInventoryContai
         if (INVENTORIES.size() > MAP_CAPACITY) {
             INVENTORIES.clear();
         }
-        INVENTORIES.put(container, readInventoryFromNBT(container));
+        INVENTORIES.put(container, readInventoryFromNBT(container, registries));
         return INVENTORIES.get(container);
     }
 

@@ -9,7 +9,7 @@ public class ShovelItemCoFH extends ShovelItem implements ICoFHItem {
 
     public ShovelItemCoFH(Tier tier, float attackDamageIn, float attackSpeedIn, Properties builder) {
 
-        super(tier, attackDamageIn, attackSpeedIn, builder);
+        super(tier, builder.attributes(createAttributes(tier, attackDamageIn, attackSpeedIn)));
     }
 
     // region DISPLAY

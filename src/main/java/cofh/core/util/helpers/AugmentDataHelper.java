@@ -1,7 +1,9 @@
 package cofh.core.util.helpers;
 
 import cofh.core.common.item.IAugmentItem;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -28,7 +30,8 @@ public final class AugmentDataHelper {
     @Nullable
     public static CompoundTag getAugmentData(ItemStack augment) {
 
-        CompoundTag augmentData = augment.getTagElement(TAG_AUGMENT_DATA);
+        CompoundTag data = augment.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        CompoundTag augmentData = data.contains(TAG_AUGMENT_DATA, net.minecraft.nbt.Tag.TAG_COMPOUND) ? data.getCompound(TAG_AUGMENT_DATA) : null;
         if (augmentData == null && isAugmentItem(augment)) {
             return ((IAugmentItem) augment.getItem()).getAugmentData(augment);
         }

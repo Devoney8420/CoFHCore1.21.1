@@ -1,21 +1,26 @@
 package cofh.core.mixin;
 
-import net.minecraft.world.item.HorseArmorItem;
-import net.minecraft.world.item.Item;
+import net.minecraft.core.Holder;
+import net.minecraft.world.item.AnimalArmorItem;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterial;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 
-@Mixin (HorseArmorItem.class)
-public abstract class HorseArmorItemMixin extends Item {
+@Mixin (AnimalArmorItem.class)
+public abstract class HorseArmorItemMixin extends ArmorItem {
 
-    public HorseArmorItemMixin(Properties pProperties) {
+    protected HorseArmorItemMixin(Holder<ArmorMaterial> material, Type type, Properties properties) {
 
-        super(pProperties);
+        super(material, type, properties);
     }
+
+    @Shadow
+    public abstract AnimalArmorItem.BodyType getBodyType();
 
     @Override
     public int getEnchantmentValue() {
 
-        return 15;
+        return getBodyType() == AnimalArmorItem.BodyType.EQUESTRIAN ? 15 : super.getEnchantmentValue();
     }
-
 }

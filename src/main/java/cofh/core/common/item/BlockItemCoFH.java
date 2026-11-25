@@ -74,10 +74,10 @@ public class BlockItemCoFH extends BlockItem implements ICoFHItem {
     //    }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level worldIn, List<Component> tooltip, TooltipFlag flagIn) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
 
         List<Component> additionalTooltips = new ArrayList<>();
-        tooltipDelegate(stack, worldIn, additionalTooltips, flagIn);
+        tooltipDelegate(stack, context.level(), additionalTooltips, flagIn);
 
         if (!additionalTooltips.isEmpty()) {
             if (Screen.hasShiftDown() || CoreClientConfig.alwaysShowDetails.get()) {
@@ -103,7 +103,7 @@ public class BlockItemCoFH extends BlockItem implements ICoFHItem {
     @Override
     public int getBurnTime(ItemStack itemStack, RecipeType<?> recipeType) {
 
-        return burnTime;
+        return burnTime >= 0 ? burnTime : super.getBurnTime(itemStack, recipeType);
     }
 
     //    @Override

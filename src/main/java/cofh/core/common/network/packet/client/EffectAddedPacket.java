@@ -12,7 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import static cofh.lib.util.Utils.getRegistryName;
 
@@ -25,16 +25,14 @@ public class EffectAddedPacket {
         return INSTANCE;
     }
 
-    public void handle(final EffectAddedPayload payload, final PlayPayloadContext context) {
+    public void handle(final EffectAddedPayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
+        context.enqueueWork(() -> {
             int id = payload.entityId();
-            MobEffect effectType = BuiltInRegistries.MOB_EFFECT.get(payload.effect());
+            var effectType = BuiltInRegistries.MOB_EFFECT.getHolder(payload.effect());
             int effectDur = payload.duration();
 
-            MobEffectInstance effect = effectType != null ? new MobEffectInstance(effectType, effectDur) : null;
-
-            if (effect == null) {
+            if (effectType.isEmpty()) {
                 return;
             }
             Level level = ProxyUtils.getClientWorld();
@@ -43,7 +41,7 @@ public class EffectAddedPacket {
             }
             Entity entity = level.getEntity(id);
             if (entity instanceof LivingEntity living && !entity.equals(ProxyUtils.getClientPlayer())) {
-                living.forceAddEffect(effect, null);
+                living.forceAddEffect(new MobEffectInstance(effectType.get(), effectDur), null);
             }
         });
     }
@@ -53,7 +51,7 @@ public class EffectAddedPacket {
         if (entity == null || effect == null) {
             return;
         }
-        PacketDistributor.NEAR.with(Utils.createTargetPoint(entity)).send(new EffectAddedPayload(entity.getId(), getRegistryName(effect.getEffect()), effect.getDuration()));
+        Utils.sendToPlayersNear(entity, new EffectAddedPayload(entity.getId(), getRegistryName(effect.getEffect().value()), effect.getDuration()));
 
     }
 
@@ -63,7 +61,7 @@ public class EffectAddedPacket {
             return;
         }
         if (player instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.PLAYER.with(serverPlayer).send(new EffectAddedPayload(entity.getId(), getRegistryName(effect.getEffect()), effect.getDuration()));
+            PacketDistributor.sendToPlayer(serverPlayer, new EffectAddedPayload(entity.getId(), getRegistryName(effect.getEffect().value()), effect.getDuration()));
         }
     }
 

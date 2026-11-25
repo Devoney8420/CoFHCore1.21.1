@@ -7,11 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
-
-import java.util.Optional;
-
-import static cofh.lib.api.control.IReconfigurable.SideConfig.SIDE_NONE;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class SideConfigPacket {
 
@@ -22,30 +18,28 @@ public class SideConfigPacket {
         return INSTANCE;
     }
 
-    public void handle(final SideConfigPayload payload, final PlayPayloadContext context) {
+    public void handle(final SideConfigPayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
-            Optional<Player> senderOptional = context.player();
-            if (senderOptional.isEmpty()) {
-                return;
-            }
-            Player player = senderOptional.get();
+        context.enqueueWork(() -> {
+            Player player = context.player();
 
-            Level world = player.level;
+            Level world = player.level();
             if (!world.isLoaded(payload.pos())) {
                 return;
             }
             BlockEntity tile = world.getBlockEntity(payload.pos());
             if (tile instanceof IReconfigurableTile reconfigurableTile) {
                 byte[] bSides = payload.sides();
-                SideConfig[] sides = {SIDE_NONE, SIDE_NONE, SIDE_NONE, SIDE_NONE, SIDE_NONE, SIDE_NONE};
-                if (bSides.length == 6) {
-                    for (int i = 0; i < 6; ++i) {
-                        if (bSides[i] > SideConfig.VALUES.length) {
-                            bSides[i] = 0;
-                        }
-                        sides[i] = SideConfig.VALUES[bSides[i]];
+                if (bSides.length != 6) {
+                    return;
+                }
+                SideConfig[] sides = new SideConfig[6];
+                for (int i = 0; i < sides.length; ++i) {
+                    int side = Byte.toUnsignedInt(bSides[i]);
+                    if (side >= SideConfig.VALUES.length) {
+                        return;
                     }
+                    sides[i] = SideConfig.VALUES[side];
                 }
                 reconfigurableTile.reconfigControl().setSideConfig(sides);
             }
@@ -61,7 +55,7 @@ public class SideConfigPacket {
         for (int i = 0; i < 6; ++i) {
             bSides[i] = (byte) tile.reconfigControl().getSideConfig()[i].ordinal();
         }
-        PacketDistributor.SERVER.noArg().send(new SideConfigPayload(tile.pos(), bSides));
+        PacketDistributor.sendToServer(new SideConfigPayload(tile.pos(), bSides));
     }
 
 }

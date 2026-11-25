@@ -4,6 +4,7 @@ import cofh.lib.util.Utils;
 import cofh.lib.util.helpers.MathHelper;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -11,7 +12,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Endermite;
 import net.minecraft.world.level.Level;
@@ -48,10 +48,10 @@ public class AreaUtils {
     public static final IEffectApplier IGNITE_ENTITIES = (target, duration, power, source) -> {
 
         if (!target.fireImmune() && !target.isInWater() && target.getRemainingFireTicks() <= 0) {
-            target.setSecondsOnFire(duration / 20);
+            target.igniteForSeconds(duration / 20);
         }
         if (target instanceof LivingEntity living) {
-            living.removeEffect(CHILLED.get());
+            living.removeEffect(CHILLED.getDelegate());
         }
     };
 
@@ -61,21 +61,21 @@ public class AreaUtils {
             target.setRemainingFireTicks(0);
         }
         if (target instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(CHILLED.get(), duration, power));
+            living.addEffect(new MobEffectInstance(CHILLED.getDelegate(), duration, power));
         }
     };
 
     public static final IEffectApplier SUNDER_ENTITIES = (target, duration, power, source) -> {
 
         if (target instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(SUNDERED.get(), duration, power));
+            living.addEffect(new MobEffectInstance(SUNDERED.getDelegate(), duration, power));
         }
     };
 
     public static final IEffectApplier SHOCK_ENTITIES = (target, duration, power, source) -> {
 
-        if (target instanceof LivingEntity living && !living.hasEffect(LIGHTNING_RESISTANCE.get())) {
-            living.addEffect(new MobEffectInstance(SHOCKED.get(), duration, power));
+        if (target instanceof LivingEntity living && !living.hasEffect(LIGHTNING_RESISTANCE.getDelegate())) {
+            living.addEffect(new MobEffectInstance(SHOCKED.getDelegate(), duration, power));
         }
     };
 
@@ -155,7 +155,7 @@ public class AreaUtils {
             succeeded |= world.setBlockAndUpdate(pos, SNOW.defaultBlockState());
 
             // TODO: This is just a quick testing hack to be used occassionally.
-            //            var duct = BuiltInRegistries.BLOCK.getValue(new ResourceLocation("thermal:fluid_duct_windowed"));
+            //            var duct = BuiltInRegistries.BLOCK.getValue(ResourceLocation.parse("thermal:fluid_duct_windowed"));
             //            succeeded |= world.setBlockAndUpdate(pos, duct.defaultBlockState());
         }
         // FIRE
@@ -252,9 +252,9 @@ public class AreaUtils {
 
         if (target instanceof LivingEntity living) {
             living.addEffect(new MobEffectInstance(MobEffects.GLOWING, duration, power));
-            if (living.getMobType() == MobType.UNDEAD) {
+            if (living.getType().is(EntityTypeTags.UNDEAD)) {
                 living.hurt(living.level.damageSources().indirectMagic(source instanceof LivingEntity ? source : null, null), 4.0F);
-                living.setSecondsOnFire(duration / 20);
+                living.igniteForSeconds(duration / 20);
             }
         }
     };
@@ -263,7 +263,7 @@ public class AreaUtils {
 
         if (target instanceof EnderMan || target instanceof Endermite) {
             LivingEntity living = (LivingEntity) target;
-            living.addEffect(new MobEffectInstance(ENDERFERENCE.get(), duration, power));
+            living.addEffect(new MobEffectInstance(ENDERFERENCE.getDelegate(), duration, power));
             living.hurt(living.level.damageSources().indirectMagic(source instanceof LivingEntity ? source : null, null), 4.0F);
         }
     };
@@ -505,7 +505,7 @@ public class AreaUtils {
         mobs.removeIf(Entity::fireImmune);
         mobs.removeIf(mob -> mob instanceof EnderMan);
         for (LivingEntity mob : mobs) {
-            mob.setSecondsOnFire(duration);
+            mob.igniteForSeconds(duration);
         }
     }
 

@@ -2,18 +2,20 @@ package cofh.lib.init.data.loot;
 
 import cofh.lib.common.loot.TileNBTSync;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
-import net.minecraft.advancements.critereon.EnchantmentPredicate;
-import net.minecraft.advancements.critereon.ItemPredicate;
-import net.minecraft.advancements.critereon.MinMaxBounds;
 import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.loot.BlockLootSubProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.storage.loot.ContainerComponentManipulators;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.AlternativesEntry;
@@ -23,8 +25,6 @@ import net.minecraft.world.level.storage.loot.functions.*;
 import net.minecraft.world.level.storage.loot.predicates.ExplosionCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.level.storage.loot.predicates.MatchTool;
-import net.minecraft.world.level.storage.loot.providers.nbt.ContextNbtProvider;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 import org.jetbrains.annotations.NotNull;
@@ -36,9 +36,12 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
 
     private final Set<Block> knownBlocks = new ReferenceOpenHashSet<>();
 
-    protected BlockLootSubProviderCoFH() {
+    private final Holder<Enchantment> fortune;
 
-        super(Collections.emptySet(), FeatureFlags.VANILLA_SET);
+    protected BlockLootSubProviderCoFH(HolderLookup.Provider registries) {
+
+        super(Collections.emptySet(), FeatureFlags.VANILLA_SET, registries);
+        fortune = registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FORTUNE);
     }
 
     @Override
@@ -72,10 +75,9 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
                 .name(name)
                 .setRolls(ConstantValue.exactly(1))
                 .add(AlternativesEntry.alternatives(LootItem.lootTableItem(block)
-                        .when(MatchTool.toolMatches(ItemPredicate.Builder.item()
-                                .hasEnchantment(new EnchantmentPredicate(Enchantments.SILK_TOUCH, MinMaxBounds.Ints.atLeast(1))))), LootItem.lootTableItem(lootItem)
+                        .when(hasSilkTouch()), LootItem.lootTableItem(lootItem)
                         .apply(SetItemCountFunction.setCount(UniformGenerator.between(min, max)))
-                        .apply(ApplyBonusCount.addUniformBonusCount(Enchantments.BLOCK_FORTUNE, bonus))
+                        .apply(ApplyBonusCount.addUniformBonusCount(fortune, bonus))
                         .apply(ApplyExplosionDecay.explosionDecay())));
         return LootTable.lootTable().withPool(builder);
     }
@@ -85,9 +87,8 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
         LootPool.Builder builder = LootPool.lootPool()
                 .setRolls(ConstantValue.exactly(1))
                 .add(AlternativesEntry.alternatives(LootItem.lootTableItem(block)
-                        .when(MatchTool.toolMatches(ItemPredicate.Builder.item()
-                                .hasEnchantment(new EnchantmentPredicate(Enchantments.SILK_TOUCH, MinMaxBounds.Ints.atLeast(1))))), LootItem.lootTableItem(lootItem)
-                        .apply(ApplyBonusCount.addOreBonusCount(Enchantments.BLOCK_FORTUNE))
+                        .when(hasSilkTouch()), LootItem.lootTableItem(lootItem)
+                        .apply(ApplyBonusCount.addOreBonusCount(fortune))
                         .apply(ApplyExplosionDecay.explosionDecay())));
         return LootTable.lootTable().withPool(builder);
     }
@@ -104,7 +105,7 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
                         .when(harvestAge)
                         .add(LootItem.lootTableItem(seed)
                                 // These are Mojang's numbers. No idea.
-                                .apply(ApplyBonusCount.addBonusBinomialDistributionCount(Enchantments.BLOCK_FORTUNE, 0.5714286F, 3))))
+                                .apply(ApplyBonusCount.addBonusBinomialDistributionCount(fortune, 0.5714286F, 3))))
                 .apply(ApplyExplosionDecay.explosionDecay());
     }
 
@@ -117,7 +118,7 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
                 .withPool(LootPool.lootPool()
                         .when(harvestAge)
                         .add(LootItem.lootTableItem(crop)
-                                .apply(ApplyBonusCount.addBonusBinomialDistributionCount(Enchantments.BLOCK_FORTUNE, 0.5714286F, 3)))
+                                .apply(ApplyBonusCount.addBonusBinomialDistributionCount(fortune, 0.5714286F, 3)))
                         .apply(ApplyExplosionDecay.explosionDecay()));
     }
 
@@ -142,12 +143,9 @@ public abstract class BlockLootSubProviderCoFH extends BlockLootSubProvider {
                 .setRolls(ConstantValue.exactly(1))
                 .add(LootItem.lootTableItem(block)
                         .apply(CopyNameFunction.copyName(CopyNameFunction.NameSource.BLOCK_ENTITY))
-                        .apply(CopyNbtFunction.copyData(ContextNbtProvider.BLOCK_ENTITY)
-                                .copy("Info", "BlockEntityTag.Info", CopyNbtFunction.MergeStrategy.REPLACE)
-                                .copy("Items", "BlockEntityTag.Items", CopyNbtFunction.MergeStrategy.REPLACE)
-                                .copy("Energy", "BlockEntityTag.Energy", CopyNbtFunction.MergeStrategy.REPLACE))
-                        .apply(SetContainerContents.setContents(type)
-                                .withEntry(DynamicLoot.dynamicEntry(new ResourceLocation("minecraft", "contents")))));
+                        .apply(TileNBTSync.copyBlockEntityFields("Info", "Items", "Energy"))
+                        .apply(SetContainerContents.setContents(ContainerComponentManipulators.CONTAINER)
+                                .withEntry(DynamicLoot.dynamicEntry(ResourceLocation.fromNamespaceAndPath("minecraft", "contents")))));
         return LootTable.lootTable().withPool(builder);
     }
 

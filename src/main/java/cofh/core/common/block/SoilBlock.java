@@ -1,24 +1,21 @@
 package cofh.core.common.block;
 
+import cofh.lib.common.block.CropBlockMushroom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.AttachedStemBlock;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.neoforge.common.IPlantable;
-import net.neoforged.neoforge.common.PlantType;
-import net.neoforged.neoforge.common.ToolAction;
-import net.neoforged.neoforge.common.ToolActions;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.ItemAbility;
+import net.neoforged.neoforge.common.util.TriState;
 
+import javax.annotation.Nullable;
 import java.util.function.Supplier;
-
-import static cofh.lib.util.Constants.FUNGUS;
-import static net.neoforged.neoforge.common.PlantType.*;
 
 public class SoilBlock extends Block {
 
@@ -38,36 +35,51 @@ public class SoilBlock extends Block {
     }
 
     @Override
-    public boolean canSustainPlant(BlockState state, BlockGetter world, BlockPos pos, Direction facing, IPlantable plantable) {
+    public TriState canSustainPlant(BlockState state, BlockGetter world, BlockPos pos, Direction facing, BlockState plant) {
 
-        return canSustainPlant(state, world, pos, facing, plantable, false);
+        return canSustainPlant(world, pos, facing, plant, false);
     }
 
-    protected boolean canSustainPlant(BlockState state, BlockGetter world, BlockPos pos, Direction facing, IPlantable plantable, boolean tilled) {
+    protected TriState canSustainPlant(BlockGetter world, BlockPos pos, Direction facing, BlockState plant, boolean tilled) {
 
-        if (plantable.getPlant(world, pos.relative(facing)).getBlock() instanceof AttachedStemBlock) {
-            return true;
+        if (facing != Direction.UP) {
+            return TriState.DEFAULT;
         }
-        PlantType type = plantable.getPlantType(world, pos.above());
-
-        if (type == CROP) {
-            return tilled;
+        Block block = plant.getBlock();
+        if (block instanceof AttachedStemBlock) {
+            return TriState.TRUE;
         }
-        if (type == CAVE || type == DESERT || type == PLAINS || type == FUNGUS) {
-            return !tilled;
-        }
-        if (type == BEACH) {
+        if (block instanceof SugarCaneBlock) {
             for (Direction direction : Direction.Plane.HORIZONTAL) {
-                BlockPos qPos = pos.relative(direction);
-                if (world.getFluidState(qPos).is(FluidTags.WATER) || world.getBlockState(qPos).getBlock() == Blocks.FROSTED_ICE) {
-                    return true;
+                BlockPos neighbor = pos.relative(direction);
+                if (world.getFluidState(neighbor).is(FluidTags.WATER) || world.getBlockState(neighbor).is(Blocks.FROSTED_ICE)) {
+                    return TriState.TRUE;
                 }
             }
+            return TriState.FALSE;
         }
-        //        if (plantable instanceof BushBlock && ((BushBlock) plantable).isValidGround(state, world, pos)) {
-        //            return true;
-        //        }
-        return false;
+        // CoFH mushrooms extend CropBlock but grow on untilled soil.
+        if (block instanceof CropBlockMushroom) {
+            return tilled ? TriState.FALSE : TriState.TRUE;
+        }
+        if (block instanceof CropBlock || block instanceof StemBlock || plant.is(BlockTags.CROPS)) {
+            return tilled ? TriState.TRUE : TriState.FALSE;
+        }
+        if (block instanceof NetherWartBlock || block instanceof FungusBlock || block instanceof RootsBlock
+                || block instanceof NetherSproutsBlock || block instanceof WaterlilyBlock) {
+            return TriState.DEFAULT;
+        }
+        if (block instanceof BushBlock || block instanceof CactusBlock) {
+            return tilled ? TriState.FALSE : TriState.TRUE;
+        }
+        return TriState.DEFAULT;
+    }
+
+    public static boolean isPlant(BlockState state) {
+
+        Block block = state.getBlock();
+        return state.is(BlockTags.CROPS) || block instanceof BushBlock || block instanceof CactusBlock
+                || block instanceof SugarCaneBlock || block instanceof BambooStalkBlock;
     }
 
     @Override
@@ -76,15 +88,16 @@ public class SoilBlock extends Block {
         return true;
     }
 
+    @Nullable
     @Override
-    public BlockState getToolModifiedState(BlockState state, UseOnContext context, ToolAction toolAction, boolean simulate) {
+    public BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility ability, boolean simulate) {
 
-        if (ToolActions.HOE_TILL == toolAction && context.getItemInHand().canPerformAction(ToolActions.HOE_TILL)) {
+        if (ability == ItemAbilities.HOE_TILL && context.getItemInHand().canPerformAction(ability)) {
             if (context.getLevel().getBlockState(context.getClickedPos().above()).isAir()) {
                 return otherBlock.get().defaultBlockState();
             }
         }
-        return state;
+        return super.getToolModifiedState(state, context, ability, simulate);
     }
 
 }

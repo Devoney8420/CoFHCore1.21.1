@@ -13,9 +13,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
-import net.neoforged.neoforge.event.entity.living.LivingHurtEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowNockEvent;
 
@@ -26,9 +26,9 @@ import static cofh.core.util.references.EnsorcIDs.ID_VOLLEY;
 import static cofh.lib.util.Constants.DAMAGE_ARROW;
 import static cofh.lib.util.Utils.*;
 import static cofh.lib.util.constants.ModIds.ID_ENSORCELLATION;
-import static net.minecraft.world.item.enchantment.Enchantments.INFINITY_ARROWS;
+import static net.minecraft.world.item.enchantment.Enchantments.INFINITY;
 
-@Mod.EventBusSubscriber (modid = ModIds.ID_COFH_CORE)
+@EventBusSubscriber (modid = ModIds.ID_COFH_CORE)
 public class ArcheryEvents {
 
     private ArcheryEvents() {
@@ -60,7 +60,7 @@ public class ArcheryEvents {
         Player shooter = event.getEntity();
         ItemStack ammo = findAmmo(shooter, bow);
 
-        if (ammo.isEmpty() && getItemEnchantmentLevel(INFINITY_ARROWS, bow) > 0) {
+        if (ammo.isEmpty() && getItemEnchantmentLevel(INFINITY, bow) > 0) {
             ammo = new ItemStack(Items.ARROW);
         }
         if (!ammo.isEmpty()) {
@@ -75,13 +75,13 @@ public class ArcheryEvents {
     public static void handleItemUseTickEvent(LivingEntityUseItemEvent.Tick event) {
 
         int encQuickDraw = getItemEnchantmentLevel(getEnchantment(ID_ENSORCELLATION, ID_QUICK_DRAW), event.getItem());
-        if (encQuickDraw > 0 && event.getDuration() > event.getItem().getUseDuration() - 20) {
+        if (encQuickDraw > 0 && event.getDuration() > event.getItem().getUseDuration(event.getEntity()) - 20) {
             event.setDuration(event.getDuration() - encQuickDraw);
         }
     }
 
     @SubscribeEvent (priority = EventPriority.HIGH)
-    public static void handleLivingHurtEvent(LivingHurtEvent event) {
+    public static void handleLivingIncomingDamageEvent(LivingIncomingDamageEvent event) {
 
         if (event.isCanceled()) {
             return;

@@ -3,6 +3,7 @@ package cofh.core.client.event;
 import cofh.core.client.PostEffect;
 import cofh.core.client.particle.CoFHParticle;
 import cofh.core.common.config.CoreClientConfig;
+import cofh.core.util.helpers.vfx.RenderTypes;
 import cofh.lib.client.renderer.entity.ITranslucentRenderer;
 import cofh.lib.util.Utils;
 import cofh.lib.util.constants.ModIds;
@@ -25,17 +26,17 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.Util;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
@@ -44,9 +45,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.event.TickEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.joml.Matrix4f;
 
@@ -55,13 +57,11 @@ import java.util.stream.Collectors;
 
 import static cofh.core.init.CoreMobEffects.TRUE_INVISIBILITY;
 import static cofh.lib.util.Constants.INVIS_STYLE;
-import static cofh.lib.util.constants.NBTTags.TAG_STORED_ENCHANTMENTS;
 import static cofh.lib.util.helpers.StringHelper.*;
 import static net.minecraft.ChatFormatting.DARK_GRAY;
 import static net.minecraft.ChatFormatting.GRAY;
-import static net.minecraft.nbt.Tag.TAG_COMPOUND;
 
-@Mod.EventBusSubscriber (value = Dist.CLIENT, modid = ModIds.ID_COFH_CORE)
+@EventBusSubscriber (value = Dist.CLIENT, modid = ModIds.ID_COFH_CORE)
 public class CoreClientEvents {
 
     public static int renderTime;
@@ -103,17 +103,14 @@ public class CoreClientEvents {
             }
         }
         if (CoreClientConfig.enableEnchantmentDescriptions.get()) {
-            if (stack.getTag() != null) {
-                ListTag list = stack.getTag().getList(TAG_STORED_ENCHANTMENTS, TAG_COMPOUND);
-                if (list.size() == 1) {
-                    Enchantment ench = BuiltInRegistries.ENCHANTMENT.get(ResourceLocation.tryParse(list.getCompound(0).getString("id")));
-                    if (ench != null && BuiltInRegistries.ENCHANTMENT.getKey(ench) != null) {
-                        String enchKey = ench.getDescriptionId() + ".desc";
-                        if (canLocalize(enchKey)) {
-                            tooltip.add(getInfoTextComponent(enchKey));
-                        }
+            var stored = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
+            if (stored.keySet().size() == 1) {
+                stored.keySet().iterator().next().unwrapKey().ifPresent(key -> {
+                    String description = Util.makeDescriptionId("enchantment", key.location()) + ".desc";
+                    if (canLocalize(description)) {
+                        tooltip.add(getInfoTextComponent(description));
                     }
-                }
+                });
             }
         }
         //        if (CoreConfig.enableFoodDescriptions) {
@@ -168,29 +165,26 @@ public class CoreClientEvents {
     }
 
     @SubscribeEvent
-    public static void clientTick(TickEvent.ClientTickEvent event) {
+    public static void clientTick(ClientTickEvent.Post event) {
 
-        if (event.phase == TickEvent.Phase.END) {
-            renderTime++;
-        }
+        renderTime++;
     }
 
     @SubscribeEvent
-    public static void renderTick(TickEvent.RenderTickEvent event) {
+    public static void renderTick(RenderFrameEvent.Pre event) {
 
-        if (event.phase == TickEvent.Phase.START) {
-            renderFrame = event.renderTickTime;
-        }
+        renderFrame = event.getPartialTick().getGameTimeDeltaPartialTick(false);
     }
 
     @SubscribeEvent //(priority = EventPriority.LOWEST)
     public static void renderTranslucent(RenderLevelStageEvent event) {
 
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         // POST SHADERS
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             for (PostEffect effect : PostEffect.getAllEffects()) {
                 if (effect.isEnabled()) {
-                    effect.begin(event.getPartialTick());
+                    effect.begin(partialTick);
                 }
             }
             Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
@@ -200,7 +194,7 @@ public class CoreClientEvents {
             Minecraft minecraft = Minecraft.getInstance();
             for (PostEffect effect : PostEffect.getAllEffects()) {
                 if (effect.isEnabled()) {
-                    effect.end(event.getPartialTick());
+                    effect.end(partialTick);
                     minecraft.getMainRenderTarget().bindWrite(false);
                     effect.apply(minecraft.getWindow());
                 }
@@ -217,12 +211,10 @@ public class CoreClientEvents {
         // PARTICLES
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             PoseStack stack = event.getPoseStack();
-            float partialTick = event.getPartialTick();
             Minecraft minecraft = Minecraft.getInstance();
             MultiBufferSource buffer = minecraft.renderBuffers().bufferSource();
             TextureManager manager = minecraft.getTextureManager();
             Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder consumer = tesselator.getBuilder();
             LightTexture light = minecraft.gameRenderer.lightTexture();
 
             light.turnOnLightLayer();
@@ -235,11 +227,18 @@ public class CoreClientEvents {
                 RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
                 Queue<CoFHParticle> particles = delayedRenderParticles.get(renderType);
 
-                renderType.begin(consumer, manager);
+                BufferBuilder consumer = renderType.begin(tesselator, manager);
+                if (consumer == null) {
+                    particles.clear();
+                    continue;
+                }
                 while (!particles.isEmpty()) {
                     particles.poll().render(stack, buffer, consumer, partialTick);
                 }
-                renderType.end(tesselator);
+                var mesh = consumer.build();
+                if (mesh != null) {
+                    RenderTypes.drawParticleBatch(renderType, mesh);
+                }
             }
             stack.popPose();
             light.turnOffLightLayer();
@@ -251,7 +250,7 @@ public class CoreClientEvents {
     public static <T extends LivingEntity, M extends EntityModel<T>> void handleTrueInvisibility(RenderLivingEvent.Pre<T, M> event) {
 
         LivingEntity entity = event.getEntity();
-        if (entity.hasEffect(TRUE_INVISIBILITY.get()) && entity.isInvisible()) {
+        if (entity.hasEffect(TRUE_INVISIBILITY.getDelegate()) && entity.isInvisible()) {
             event.setCanceled(true);
         }
     }
@@ -260,7 +259,7 @@ public class CoreClientEvents {
     public static <T extends LivingEntity, M extends EntityModel<T>> void handleTrueInvisibility(RenderHandEvent event) {
 
         Player player = Minecraft.getInstance().player;
-        if (player != null && player.hasEffect(TRUE_INVISIBILITY.get()) && player.isInvisible()) {
+        if (player != null && player.hasEffect(TRUE_INVISIBILITY.getDelegate()) && player.isInvisible()) {
             event.setCanceled(true);
         }
     }
@@ -302,8 +301,8 @@ public class CoreClientEvents {
             yn /= d;
             zn /= d;
 
-            builder.vertex(mat, (float) x1, (float) y1, (float) z1).color(r, g, b, a).normal((float) xn, (float) yn, (float) zn).endVertex();
-            builder.vertex(mat, (float) x2, (float) y2, (float) z2).color(r, g, b, a).normal((float) xn, (float) yn, (float) zn).endVertex();
+            builder.addVertex(mat, (float) x1, (float) y1, (float) z1).setColor(r, g, b, a).setNormal((float) xn, (float) yn, (float) zn);
+            builder.addVertex(mat, (float) x2, (float) y2, (float) z2).setColor(r, g, b, a).setNormal((float) xn, (float) yn, (float) zn);
         });
     }
     // endregion

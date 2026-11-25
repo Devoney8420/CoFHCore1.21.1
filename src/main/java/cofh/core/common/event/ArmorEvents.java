@@ -7,15 +7,13 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.event.entity.living.LivingAttackEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 
@@ -28,7 +26,7 @@ import static net.minecraft.tags.DamageTypeTags.*;
 import static net.minecraft.world.effect.MobEffects.POISON;
 import static net.minecraft.world.effect.MobEffects.WITHER;
 
-@Mod.EventBusSubscriber (modid = ID_COFH_CORE)
+@EventBusSubscriber (modid = ID_COFH_CORE)
 public class ArmorEvents {
 
     private ArmorEvents() {
@@ -36,7 +34,7 @@ public class ArmorEvents {
     }
 
     @SubscribeEvent (priority = EventPriority.HIGH)
-    public static void handleLivingAttackEvent(LivingAttackEvent event) {
+    public static void handleLivingIncomingDamageEvent(LivingIncomingDamageEvent event) {
 
         if (event.isCanceled()) {
             return;
@@ -88,10 +86,10 @@ public class ArmorEvents {
 
         double hazRes = getHazardResistance(entity);
         if (hazRes > 0.0D) {
-            if (HAZARD_EFFECTS.contains(effect.getEffect())) {
+            if (HAZARD_EFFECTS.contains(effect.getEffect().value())) {
                 if (entity.getRandom().nextDouble() < hazRes) {
                     attemptDamagePlayerArmor(entity, (1 + effect.getAmplifier()) * effect.getDuration() / 40F);
-                    event.setResult(Event.Result.DENY);
+                    event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
                 }
             }
         }
@@ -121,12 +119,12 @@ public class ArmorEvents {
 
         if (entity instanceof Player player) {
             if (100 * entity.level.random.nextFloat() < amount) {
-                player.getInventory().hurtArmor(entity.level.damageSources().generic(), Math.min(20.0F, amount), Inventory.ALL_ARMOR_SLOTS);
+                net.neoforged.neoforge.common.CommonHooks.onArmorHurt(entity.damageSources().generic(), cofh.lib.util.Constants.ARMOR_SLOTS, (int) Math.max(1.0F, Math.min(20.0F, amount) / 4.0F), player);
             }
         }
     }
 
-    private static double getFallResistance(Entity entity) {
+    private static double getFallResistance(LivingEntity entity) {
 
         double ret = 0.0D;
         for (ItemStack armor : entity.getArmorSlots()) {
@@ -135,7 +133,7 @@ public class ArmorEvents {
         return ret;
     }
 
-    private static double getHazardResistance(Entity entity) {
+    private static double getHazardResistance(LivingEntity entity) {
 
         double ret = 0.0D;
         for (ItemStack armor : entity.getArmorSlots()) {
@@ -144,7 +142,7 @@ public class ArmorEvents {
         return ret;
     }
 
-    private static double getStingResistance(Entity entity) {
+    private static double getStingResistance(LivingEntity entity) {
 
         double ret = 0.0D;
         for (ItemStack armor : entity.getArmorSlots()) {
@@ -185,8 +183,8 @@ public class ArmorEvents {
         STING_DAMAGE_TYPES.add("sweetBerryBush");
         STING_DAMAGE_TYPES.add("sadiroot");
 
-        HAZARD_EFFECTS.add(POISON);
-        HAZARD_EFFECTS.add(WITHER);
+        HAZARD_EFFECTS.add(POISON.value());
+        HAZARD_EFFECTS.add(WITHER.value());
 
         HAZARD_EFFECTS.add(CHILLED.get());
         HAZARD_EFFECTS.add(SHOCKED.get());

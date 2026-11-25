@@ -9,12 +9,16 @@ import cofh.lib.api.block.entity.IPacketHandlerTile;
 import cofh.lib.api.block.entity.ITileCallback;
 import cofh.lib.util.Utils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -99,6 +103,11 @@ public class BlockEntityCoFH extends BlockEntity implements ITileCallback, IPack
         return true;
     }
 
+    protected CompoundTag copyBlockEntityData(ItemStack stack) {
+
+        return stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
+    }
+
     protected Object getSound() {
 
         return null;
@@ -128,9 +137,9 @@ public class BlockEntityCoFH extends BlockEntity implements ITileCallback, IPack
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 
-        return saveWithoutMetadata();
+        return saveWithoutMetadata(registries);
     }
     // endregion
 

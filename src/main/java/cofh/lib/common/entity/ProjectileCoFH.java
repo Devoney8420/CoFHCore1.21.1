@@ -13,7 +13,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
@@ -52,7 +51,7 @@ public class ProjectileCoFH extends Projectile {
     }
 
     @Override
-    protected void defineSynchedData() {
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
 
     }
 
@@ -72,7 +71,7 @@ public class ProjectileCoFH extends Projectile {
     public void tick() {
 
         this.walkDistO = this.walkDist;
-        handleNetherPortal();
+        handlePortal();
 
         this.wasInPowderSnow = this.isInPowderSnow;
         this.isInPowderSnow = false;
@@ -107,11 +106,9 @@ public class ProjectileCoFH extends Projectile {
                 BlockPos blockpos = blockResult.getBlockPos();
                 BlockState blockstate = level.getBlockState(blockpos);
                 if (blockstate.is(Blocks.NETHER_PORTAL)) {
-                    this.handleInsidePortal(blockpos);
+                    blockstate.entityInside(level, blockpos, this);
                 } else if (blockstate.is(Blocks.END_GATEWAY)) {
-                    if (level.getBlockEntity(blockpos) instanceof TheEndGatewayBlockEntity gateway && TheEndGatewayBlockEntity.canEntityTeleport(this)) {
-                        TheEndGatewayBlockEntity.teleportEntity(level, blockpos, blockstate, this, gateway);
-                    }
+                    blockstate.entityInside(level, blockpos, this);
                     return;
                 } else if (EventHooks.onProjectileImpact(this, blockResult)) {
                     end = disp;

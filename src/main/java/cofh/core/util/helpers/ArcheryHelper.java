@@ -8,6 +8,7 @@ import cofh.lib.api.capability.IArcheryAmmoItem;
 import cofh.lib.api.capability.IArcheryBowItem;
 import cofh.lib.util.Utils;
 import cofh.lib.util.helpers.MathHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
@@ -16,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -80,7 +82,7 @@ public final class ArcheryHelper {
         boolean infinite = shooter.getAbilities().instabuild
                 || ammoCap.isInfinite(bow, shooter)
                 || (isArrow(ammo) && ((ArrowItem) ammo.getItem()).isInfinite(ammo, bow, shooter))
-                || ammo.isEmpty() && getItemEnchantmentLevel(INFINITY_ARROWS, bow) > 0;
+                || ammo.isEmpty() && getItemEnchantmentLevel(INFINITY, bow) > 0;
 
         if (!ammo.isEmpty() || infinite) {
             if (ammo.isEmpty()) {
@@ -96,9 +98,6 @@ public final class ArcheryHelper {
 
                     int encVolley = getItemEnchantmentLevel(getEnchantment(ID_ENSORCELLATION, ID_VOLLEY), bow);
                     int encTrueshot = getItemEnchantmentLevel(getEnchantment(ID_ENSORCELLATION, ID_TRUESHOT), bow);
-                    int encPunch = getItemEnchantmentLevel(PUNCH_ARROWS, bow);
-                    int encPower = getItemEnchantmentLevel(POWER_ARROWS, bow);
-                    int encFlame = getItemEnchantmentLevel(FLAMING_ARROWS, bow);
 
                     if (encTrueshot > 0) {
                         accuracyMod *= (1.5F / (1 + encTrueshot));
@@ -112,9 +111,9 @@ public final class ArcheryHelper {
                     BowItem bowItem = bow.getItem() instanceof BowItem ? (BowItem) bow.getItem() : null;
 
                     for (int shot = 0; shot < numArrows; ++shot) {
-                        AbstractArrow arrow = createArrow(world, ammo, shooter);
+                        AbstractArrow arrow = createArrow(world, ammo, shooter, bow);
                         if (bowItem != null) {
-                            arrow = bowItem.customArrow(arrow, ammo);
+                            arrow = bowItem.customArrow(arrow, ammo, bow);
                         }
                         arrow.shootFromRotation(shooter, shooter.getXRot() - volleyPitch * shot, shooter.getYRot(), 0.0F, arrowVelocity * 3.0F * velocityMod, accuracyMod);// * (1 + shot * 2));
                         arrow.setBaseDamage(arrow.getBaseDamage() * damageMod);
@@ -123,16 +122,7 @@ public final class ArcheryHelper {
                             arrow.setCritArrow(true);
                         }
                         if (encTrueshot > 0) {
-                            arrow.setPierceLevel((byte) encTrueshot);
-                        }
-                        if (encPower > 0 && arrow.getBaseDamage() > 0) {
-                            arrow.setBaseDamage(arrow.getBaseDamage() + (double) encPower * 0.5D + 0.5D);
-                        }
-                        if (encPunch > 0) {
-                            arrow.setKnockback(encPunch);
-                        }
-                        if (encFlame > 0) {
-                            arrow.setSecondsOnFire(100);
+                            arrow.getEntityData().set(AbstractArrow.PIERCE_LEVEL, (byte) Math.clamp(encTrueshot, 0, Byte.MAX_VALUE));
                         }
                         if (infinite || shot > 0) {
                             arrow.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
@@ -158,16 +148,40 @@ public final class ArcheryHelper {
 
     public static AbstractArrow createArrow(Level world, ItemStack ammo, Player shooter) {
 
+        return createArrow(world, ammo, shooter, null);
+    }
+
+    public static AbstractArrow createArrow(Level world, ItemStack ammo, Player shooter, ItemStack weapon) {
+
         IArcheryAmmoItem ammoCap = ammo.getCapability(CoreCapabilities.ArcheryHandler.AMMO);
         if (ammoCap == null) {
-            ammoCap = new ArcheryAmmoItemWrapper(ammo);
+            return createDefaultArrow(world, ammo, shooter, weapon);
         }
-        return ammoCap.createArrowEntity(world, shooter);
+        return applyWeaponToArrow(world, ammoCap.createArrowEntity(world, shooter), weapon);
+    }
+
+    public static AbstractArrow applyWeaponToArrow(Level world, AbstractArrow arrow, ItemStack weapon) {
+
+        if (weapon != null && !weapon.isEmpty() && arrow.getWeaponItem() == null && world instanceof ServerLevel serverLevel) {
+            arrow.firedFromWeapon = weapon.copy();
+            int pierce = EnchantmentHelper.getPiercingCount(serverLevel, weapon, arrow.pickupItemStack);
+            if (pierce > 0) {
+                arrow.getEntityData().set(AbstractArrow.PIERCE_LEVEL, (byte) Math.min(pierce, Byte.MAX_VALUE));
+            }
+            EnchantmentHelper.onProjectileSpawned(serverLevel, weapon, arrow, broken -> arrow.firedFromWeapon = null);
+        }
+        return arrow;
     }
 
     public static AbstractArrow createDefaultArrow(Level world, ItemStack ammo, Player shooter) {
 
-        return isArrow(ammo) ? ((ArrowItem) ammo.getItem()).createArrow(world, ammo, shooter) : ((ArrowItem) Items.ARROW).createArrow(world, ammo, shooter);
+        return createDefaultArrow(world, ammo, shooter, null);
+    }
+
+    private static AbstractArrow createDefaultArrow(Level world, ItemStack ammo, Player shooter, ItemStack weapon) {
+
+        ArrowItem arrow = isArrow(ammo) ? (ArrowItem) ammo.getItem() : (ArrowItem) Items.ARROW;
+        return arrow.createArrow(world, ammo, shooter, weapon);
     }
 
     public static ItemStack findAmmo(Player shooter, ItemStack weapon) {

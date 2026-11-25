@@ -1,13 +1,18 @@
 package cofh.core.util.helpers;
 
+import cofh.core.common.fluid.PotionFluid;
 import cofh.lib.api.item.IFluidContainerItem;
 import cofh.lib.common.fluid.FluidStorageCoFH;
 import cofh.lib.init.tags.FluidTagsCoFH;
 import cofh.lib.util.helpers.BlockHelper;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -17,8 +22,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -67,7 +71,7 @@ public final class FluidHelper {
 
     public static int fluidHashcode(FluidStack stack) {
 
-        return stack.getTag() != null ? stack.getFluid().hashCode() + 31 * stack.getTag().hashCode() : stack.getFluid().hashCode();
+        return FluidStack.hashFluidAndComponents(stack);
     }
 
     // region COMPARISON
@@ -78,7 +82,8 @@ public final class FluidHelper {
 
     public static boolean fluidsEqual(FluidStack resourceA, FluidStack resourceB) {
 
-        return resourceA != null && resourceA.isFluidEqual(resourceB) || resourceA == null && resourceB == null;
+        return resourceA == null || resourceB == null
+                ? resourceA == resourceB : FluidStack.isSameFluidSameComponents(resourceA, resourceB);
     }
 
     public static boolean fluidsEqual(Fluid fluidA, FluidStack resourceB) {
@@ -109,7 +114,7 @@ public final class FluidHelper {
 
         amount = Math.min(amount, tank.getSpace());
         if (!tank.getFluidStack().isEmpty()) {
-            return extractFromAdjacent(tile, tank, new FluidStack(tank.getFluidStack(), amount), side);
+            return extractFromAdjacent(tile, tank, tank.getFluidStack().copyWithAmount(amount), side);
         }
         BlockEntity adjTile = BlockHelper.getAdjacentTileEntity(tile, side);
         Direction opposite = side.getOpposite();
@@ -139,7 +144,7 @@ public final class FluidHelper {
         FluidStack drainStack = handler.drain(resource, SIMULATE);
         int drainAmount = tank.fill(drainStack, EXECUTE);
         if (drainAmount > 0) {
-            handler.drain(new FluidStack(resource, drainAmount), EXECUTE);
+            handler.drain(resource.copyWithAmount(drainAmount), EXECUTE);
             return true;
         }
         return false;
@@ -159,7 +164,7 @@ public final class FluidHelper {
         if (handler == null) {
             return false;
         }
-        int fillAmount = handler.fill(new FluidStack(tank.getFluidStack(), amount), EXECUTE);
+        int fillAmount = handler.fill(tank.getFluidStack().copyWithAmount(amount), EXECUTE);
         if (fillAmount > 0) {
             tank.drain(fillAmount, EXECUTE);
             return true;
@@ -380,9 +385,9 @@ public final class FluidHelper {
                 var stackCap = stack.getCapability(Capabilities.FluidHandler.ITEM);
                 if (stackCap != null) {
                     if (player.getAbilities().instabuild) {
-                        handler.drain(new FluidStack(containedFluid, tankSpace), EXECUTE);
+                        handler.drain(containedFluid.copyWithAmount(tankSpace), EXECUTE);
                     } else {
-                        FluidUtil.tryFluidTransfer(stackCap, handler, new FluidStack(containedFluid, tankSpace), true);
+                        FluidUtil.tryFluidTransfer(stackCap, handler, containedFluid.copyWithAmount(tankSpace), true);
                     }
                 }
                 return true;
@@ -416,17 +421,20 @@ public final class FluidHelper {
     // region POTION HELPERS
     public static boolean hasPotionTag(FluidStack stack) {
 
-        return !stack.isEmpty() && stack.getTag() != null && stack.getTag().contains(TAG_POTION);
+        return !stack.isEmpty() && stack.has(DataComponents.POTION_CONTENTS);
     }
 
+    @Nullable
     public static Potion getPotionFromFluid(FluidStack fluid) {
 
-        return fluid.getFluid() == net.minecraft.world.level.material.Fluids.WATER ? Potions.WATER : getPotionFromFluidTag(fluid.getTag());
+        return PotionFluid.potionContents(fluid).potion().map(Holder::value).orElse(null);
     }
 
+    @Nullable
     public static Potion getPotionFromFluidTag(@Nullable CompoundTag tag) {
 
-        return tag == null || !tag.contains(TAG_POTION) ? Potions.EMPTY : Potion.byName(tag.getString(TAG_POTION));
+        ResourceLocation potionId = tag == null ? null : ResourceLocation.tryParse(tag.getString(TAG_POTION));
+        return potionId == null ? null : BuiltInRegistries.POTION.getOptional(potionId).orElse(null);
     }
 
     public static void addPotionTooltipStrings(FluidStack stack, List<Component> list) {
@@ -446,12 +454,12 @@ public final class FluidHelper {
         if (stack.isEmpty()) {
             return;
         }
-        PotionUtils.addPotionTooltip(PotionUtils.getAllEffects(stack.getTag()), lores, durationFactor, 20.F);
+        PotionFluid.potionContents(stack).addPotionTooltip(lores::add, durationFactor, 20.F);
     }
 
     public static void addPotionTooltip(List<MobEffectInstance> list, List<Component> lores, float durationFactor) {
 
-        PotionUtils.addPotionTooltip(list, lores, durationFactor, 20.F);
+        PotionContents.addPotionTooltip(list, lores::add, durationFactor, 20.F);
     }
 
     //    public static void addPotionTooltip(List<MobEffectInstance> list, List<Component> lores, float durationFactor) {

@@ -9,7 +9,7 @@ public class PickaxeItemCoFH extends PickaxeItem implements ICoFHItem {
 
     public PickaxeItemCoFH(Tier tier, int attackDamageIn, float attackSpeedIn, Properties builder) {
 
-        super(tier, attackDamageIn, attackSpeedIn, builder);
+        super(tier, builder.attributes(createAttributes(tier, attackDamageIn, attackSpeedIn)));
     }
 
     // region DISPLAY

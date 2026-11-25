@@ -13,7 +13,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -47,7 +49,7 @@ public class ItemFilterMenu extends ContainerMenuCoFH implements IFilterOptions 
             case SELF, ITEM -> {
                 filterStack = hasFilter(player.getMainHandItem()) ? player.getMainHandItem() : player.getOffhandItem();
                 filterableItem = (IFilterableItem) filterStack.getItem();
-                filter = (BaseItemFilter) filterableItem.getFilter(filterStack);
+                filter = (BaseItemFilter) filterableItem.getFilter(filterStack, player.registryAccess());
             }
             case TILE -> {
                 tile = world.getBlockEntity(pos);
@@ -162,7 +164,7 @@ public class ItemFilterMenu extends ContainerMenuCoFH implements IFilterOptions 
         filter.setItems(filterInventory.getStacks());
 
         if (type == SELF || type == ITEM) {
-            filter.write(filterStack.getOrCreateTag());
+            CustomData.update(DataComponents.CUSTOM_DATA, filterStack, tag -> filter.write(playerIn.registryAccess(), tag));
             filterableItem.onFilterChanged(filterStack);
         } else {
             filterable.onFilterChanged();

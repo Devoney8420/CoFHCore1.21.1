@@ -1,11 +1,13 @@
 package cofh.lib.api.item;
 
 import cofh.lib.util.helpers.MathHelper;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import static cofh.lib.util.constants.NBTTags.TAG_XP;
 
@@ -20,7 +22,7 @@ public interface IXpContainerItem extends IContainerItem {
 
     default int getStoredXp(ItemStack stack) {
 
-        return stack.getOrCreateTag().getInt(TAG_XP);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt(TAG_XP);
     }
 
     default int getSpaceXp(ItemStack stack) {
@@ -37,8 +39,9 @@ public interface IXpContainerItem extends IContainerItem {
         } else if (totalXP < 0) {
             totalXP = 0;
         }
-        stack.getOrCreateTag().putInt(TAG_XP, totalXP);
-        return totalXP;
+        int stored = totalXP;
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, data -> data.putInt(TAG_XP, stored));
+        return stored;
     }
 
     static boolean storeXpOrb(Player player, ExperienceOrb orb, ItemStack stack) {

@@ -2,6 +2,7 @@ package cofh.lib.common.inventory;
 
 import cofh.lib.api.IStorageCallback;
 import cofh.lib.api.StorageGroup;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.ItemStack;
@@ -101,7 +102,7 @@ public class SimpleItemInv extends SimpleItemHandler {
     }
 
     // region NBT
-    public SimpleItemInv read(CompoundTag nbt) {
+    public SimpleItemInv read(HolderLookup.Provider registries, CompoundTag nbt) {
 
         for (ItemStorageCoFH slot : slots) {
             slot.setItemStack(ItemStack.EMPTY);
@@ -111,13 +112,13 @@ public class SimpleItemInv extends SimpleItemHandler {
             CompoundTag slotTag = list.getCompound(i);
             int slot = slotTag.getByte(TAG_SLOT);
             if (slot >= 0 && slot < slots.size()) {
-                slots.get(slot).read(slotTag);
+                slots.get(slot).read(registries, slotTag);
             }
         }
         return this;
     }
 
-    public CompoundTag write(CompoundTag nbt) {
+    public CompoundTag write(HolderLookup.Provider registries, CompoundTag nbt) {
 
         if (slots.size() <= 0) {
             return nbt;
@@ -127,7 +128,7 @@ public class SimpleItemInv extends SimpleItemHandler {
             if (!slots.get(i).isEmpty()) {
                 CompoundTag slotTag = new CompoundTag();
                 slotTag.putByte(TAG_SLOT, (byte) i);
-                slots.get(i).write(slotTag);
+                slots.get(i).write(registries, slotTag);
                 list.add(slotTag);
             }
         }
@@ -141,17 +142,17 @@ public class SimpleItemInv extends SimpleItemHandler {
     // endregion
 
     // region HELPERS
-    public CompoundTag writeSlotsToNBT(CompoundTag nbt, int startIndex, int endIndex) {
+    public CompoundTag writeSlotsToNBT(HolderLookup.Provider registries, CompoundTag nbt, int startIndex, int endIndex) {
 
-        return writeSlotsToNBT(nbt, tag, startIndex, endIndex);
+        return writeSlotsToNBT(registries, nbt, tag, startIndex, endIndex);
     }
 
-    public CompoundTag writeSlotsToNBT(CompoundTag nbt, String saveTag, int startIndex) {
+    public CompoundTag writeSlotsToNBT(HolderLookup.Provider registries, CompoundTag nbt, String saveTag, int startIndex) {
 
-        return writeSlotsToNBT(nbt, saveTag, startIndex, slots.size());
+        return writeSlotsToNBT(registries, nbt, saveTag, startIndex, slots.size());
     }
 
-    public CompoundTag writeSlotsToNBT(CompoundTag nbt, String saveTag, int startIndex, int endIndex) {
+    public CompoundTag writeSlotsToNBT(HolderLookup.Provider registries, CompoundTag nbt, String saveTag, int startIndex, int endIndex) {
 
         if (startIndex < 0 || startIndex >= endIndex || startIndex >= slots.size()) {
             return nbt;
@@ -161,7 +162,7 @@ public class SimpleItemInv extends SimpleItemHandler {
             if (!slots.get(i).isEmpty()) {
                 CompoundTag slotTag = new CompoundTag();
                 slotTag.putByte(TAG_SLOT, (byte) i);
-                slots.get(i).write(slotTag);
+                slots.get(i).write(registries, slotTag);
                 list.add(slotTag);
             }
         }
@@ -175,34 +176,34 @@ public class SimpleItemInv extends SimpleItemHandler {
     // endregion
 
     // region UNORDERED METHODS
-    public SimpleItemInv readSlotsUnordered(ListTag list, int startIndex) {
+    public SimpleItemInv readSlotsUnordered(HolderLookup.Provider registries, ListTag list, int startIndex) {
 
-        return readSlotsUnordered(list, startIndex, slots.size());
+        return readSlotsUnordered(registries, list, startIndex, slots.size());
     }
 
-    public SimpleItemInv readSlotsUnordered(ListTag list, int startIndex, int endIndex) {
+    public SimpleItemInv readSlotsUnordered(HolderLookup.Provider registries, ListTag list, int startIndex, int endIndex) {
 
         if (startIndex < 0 || startIndex >= endIndex || startIndex >= slots.size()) {
             return this;
         }
         for (int i = 0; i < Math.min(Math.min(endIndex, slots.size()) - startIndex, list.size()); ++i) {
             CompoundTag slotTag = list.getCompound(i);
-            slots.get(startIndex + i).read(slotTag);
+            slots.get(startIndex + i).read(registries, slotTag);
         }
         return this;
     }
 
-    public CompoundTag writeSlotsToNBTUnordered(CompoundTag nbt, int startIndex, int endIndex) {
+    public CompoundTag writeSlotsToNBTUnordered(HolderLookup.Provider registries, CompoundTag nbt, int startIndex, int endIndex) {
 
-        return writeSlotsToNBTUnordered(nbt, tag, startIndex, endIndex);
+        return writeSlotsToNBTUnordered(registries, nbt, tag, startIndex, endIndex);
     }
 
-    public CompoundTag writeSlotsToNBTUnordered(CompoundTag nbt, String saveTag, int startIndex) {
+    public CompoundTag writeSlotsToNBTUnordered(HolderLookup.Provider registries, CompoundTag nbt, String saveTag, int startIndex) {
 
-        return writeSlotsToNBTUnordered(nbt, saveTag, startIndex, slots.size());
+        return writeSlotsToNBTUnordered(registries, nbt, saveTag, startIndex, slots.size());
     }
 
-    public CompoundTag writeSlotsToNBTUnordered(CompoundTag nbt, String saveTag, int startIndex, int endIndex) {
+    public CompoundTag writeSlotsToNBTUnordered(HolderLookup.Provider registries, CompoundTag nbt, String saveTag, int startIndex, int endIndex) {
 
         if (startIndex < 0 || startIndex >= endIndex || startIndex >= slots.size()) {
             return nbt;
@@ -211,7 +212,7 @@ public class SimpleItemInv extends SimpleItemHandler {
         for (int i = startIndex; i < Math.min(endIndex, slots.size()); ++i) {
             if (!slots.get(i).isEmpty()) {
                 CompoundTag slotTag = new CompoundTag();
-                slots.get(i).write(slotTag);
+                slots.get(i).write(registries, slotTag);
                 list.add(slotTag);
             }
         }

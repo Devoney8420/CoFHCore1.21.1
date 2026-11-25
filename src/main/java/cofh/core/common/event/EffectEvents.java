@@ -6,27 +6,21 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityStruckByLightningEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-import net.neoforged.neoforge.event.entity.living.PotionColorCalculationEvent;
+import net.neoforged.neoforge.event.entity.living.EffectParticleModificationEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
-
-import java.util.Collection;
-import java.util.List;
-import java.util.function.Predicate;
 
 import static cofh.core.init.CoreMobEffects.*;
 import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 
-@Mod.EventBusSubscriber (modid = ID_COFH_CORE)
+@EventBusSubscriber (modid = ID_COFH_CORE)
 public class EffectEvents {
 
     private EffectEvents() {
@@ -40,7 +34,7 @@ public class EffectEvents {
             return;
         }
         LivingEntity entity = event.getEntityLiving();
-        if (entity.hasEffect(ENDERFERENCE.get())) {
+        if (entity.hasEffect(ENDERFERENCE.getDelegate())) {
             event.setCanceled(true);
         }
     }
@@ -52,7 +46,7 @@ public class EffectEvents {
             return;
         }
         LivingEntity entity = event.getEntityLiving();
-        if (entity.hasEffect(ENDERFERENCE.get())) {
+        if (entity.hasEffect(ENDERFERENCE.getDelegate())) {
             event.setCanceled(true);
         }
     }
@@ -64,7 +58,7 @@ public class EffectEvents {
             return;
         }
         LivingEntity entity = event.getPlayer();
-        if (entity.hasEffect(ENDERFERENCE.get())) {
+        if (entity.hasEffect(ENDERFERENCE.getDelegate())) {
             event.setCanceled(true);
         }
     }
@@ -77,40 +71,27 @@ public class EffectEvents {
         }
         Entity entity = event.getEntity();
         if (entity instanceof LivingEntity living) {
-            if (living.hasEffect(LIGHTNING_RESISTANCE.get())) {
+            if (living.hasEffect(LIGHTNING_RESISTANCE.getDelegate())) {
                 event.setCanceled(true);
             } else {
-                living.addEffect(new MobEffectInstance(SHOCKED.get(), 100, 0));
+                living.addEffect(new MobEffectInstance(SHOCKED.getDelegate(), 100, 0));
             }
         }
     }
 
     @SubscribeEvent (priority = EventPriority.HIGH)
-    public static void handlePotionColorEvent(PotionColorCalculationEvent event) {
+    public static void handleEffectParticleModification(EffectParticleModificationEvent event) {
 
-        Collection<MobEffectInstance> effects = event.getEffects();
-        if (effects.isEmpty()) {
-            return;
-        }
-        Predicate<MobEffectInstance> hasCustomParticle = effect -> effect.getEffect() instanceof CustomParticleMobEffect;
-        if (effects.stream().anyMatch(hasCustomParticle)) {
-            List<MobEffectInstance> nonCustom = effects.stream().filter(hasCustomParticle.negate()).toList();
-            if (nonCustom.isEmpty()) {
-                event.shouldHideParticles(true);
-            } else {
-                event.setColor(PotionUtils.getColor(nonCustom));
-            }
+        if (event.getEffect().getEffect().value() instanceof CustomParticleMobEffect) {
+            event.setVisible(false);
         }
     }
 
     @SubscribeEvent (priority = EventPriority.LOWEST)
     public static void handlePotionAddEvent(MobEffectEvent.Added event) {
 
-        if (event.getResult() == Event.Result.DENY) {
-            return;
-        }
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance.getEffect() instanceof MobEffectCoFH effect) {
+        if (instance.getEffect().value() instanceof MobEffectCoFH effect) {
             effect.onApply(event.getEntity(), instance);
         }
     }
@@ -118,12 +99,9 @@ public class EffectEvents {
     @SubscribeEvent (priority = EventPriority.LOWEST)
     public static void handlePotionTrackEvent(PlayerEvent.StartTracking event) {
 
-        if (event.getResult() == Event.Result.DENY) {
-            return;
-        }
         if (event.getTarget() instanceof LivingEntity entity) {
             for (MobEffectInstance instance : entity.getActiveEffects()) {
-                if (instance.getEffect() instanceof MobEffectCoFH effect) {
+                if (instance.getEffect().value() instanceof MobEffectCoFH effect) {
                     effect.onTrack(entity, instance, event.getEntity());
                 }
             }
@@ -137,7 +115,7 @@ public class EffectEvents {
             return;
         }
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance != null && instance.getEffect() instanceof MobEffectCoFH effect) {
+        if (instance != null && instance.getEffect().value() instanceof MobEffectCoFH effect) {
             effect.onRemove(event.getEntity(), instance);
         }
     }
@@ -149,7 +127,7 @@ public class EffectEvents {
             return;
         }
         MobEffectInstance instance = event.getEffectInstance();
-        if (instance != null && instance.getEffect() instanceof MobEffectCoFH effect) {
+        if (instance != null && instance.getEffect().value() instanceof MobEffectCoFH effect) {
             effect.onExpire(event.getEntity(), instance);
         }
     }
@@ -158,7 +136,7 @@ public class EffectEvents {
     public static void handleTargetChangeEvent(LivingEvent.LivingVisibilityEvent event) {
 
         LivingEntity entity = event.getEntity();
-        if (entity.hasEffect(TRUE_INVISIBILITY.get())) {
+        if (entity.hasEffect(TRUE_INVISIBILITY.getDelegate())) {
             float armor = Math.max(entity.getArmorCoverPercentage(), 0.1F) * 0.7F;
             event.modifyVisibility(0.07F / armor);
         }
@@ -172,7 +150,7 @@ public class EffectEvents {
         }
         Player player = event.getEntity();
 
-        MobEffectInstance clarityEffect = player.getEffect(CLARITY.get());
+        MobEffectInstance clarityEffect = player.getEffect(CLARITY.getDelegate());
         if (clarityEffect == null) {
             return;
         }

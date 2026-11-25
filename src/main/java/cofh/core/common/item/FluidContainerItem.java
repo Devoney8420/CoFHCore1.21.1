@@ -19,7 +19,8 @@ import java.util.function.Predicate;
 
 import static cofh.core.util.helpers.FluidHelper.addPotionTooltip;
 import static cofh.core.util.helpers.FluidHelper.hasPotionTag;
-import static cofh.core.util.helpers.ItemHelper.areItemStacksEqualIgnoreTags;
+import static cofh.core.init.CoreDataComponents.CONTAINER_FLUID;
+import static cofh.core.util.helpers.ItemHelper.matchesIgnoringData;
 import static cofh.lib.api.ContainerType.FLUID;
 import static cofh.lib.util.constants.NBTTags.TAG_FLUID;
 import static cofh.lib.util.helpers.StringHelper.*;
@@ -92,13 +93,13 @@ public class FluidContainerItem extends ItemCoFH implements IFluidContainerItem,
     @Override
     public boolean shouldCauseBlockBreakReset(ItemStack oldStack, ItemStack newStack) {
 
-        return !(newStack.getItem() == oldStack.getItem()) || !areItemStacksEqualIgnoreTags(oldStack, newStack, TAG_FLUID);
+        return !(newStack.getItem() == oldStack.getItem()) || !matchesIgnoringData(oldStack, newStack, CONTAINER_FLUID.get(), TAG_FLUID);
     }
 
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
 
-        return super.shouldCauseReequipAnimation(oldStack, newStack, slotChanged) && (slotChanged || !areItemStacksEqualIgnoreTags(oldStack, newStack, TAG_FLUID));
+        return super.shouldCauseReequipAnimation(oldStack, newStack, slotChanged) && (slotChanged || !matchesIgnoringData(oldStack, newStack, CONTAINER_FLUID.get(), TAG_FLUID));
     }
 
     @Override

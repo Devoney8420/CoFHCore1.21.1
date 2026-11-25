@@ -9,7 +9,9 @@ import cofh.lib.api.item.ICoFHItem;
 import cofh.lib.util.Utils;
 import cofh.lib.util.helpers.MathHelper;
 import net.minecraft.advancements.CriteriaTriggers;
-import net.minecraft.nbt.CompoundTag;
+import cofh.lib.util.helpers.StackData;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +27,8 @@ import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -45,8 +49,8 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
     public CrossbowItemCoFH(Properties builder) {
 
         super(builder);
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("pull"), this::getPullModelProperty);
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("ammo"), this::getAmmoModelProperty);
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("pull"), this::getPullModelProperty);
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("ammo"), this::getAmmoModelProperty);
     }
 
     public CrossbowItemCoFH(Tier tier, Properties builder) {
@@ -85,10 +89,11 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level levelIn, List<Component> tooltip, TooltipFlag flagIn) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
 
-        if (isLoaded(stack)) {
-            tooltip.add((Component.translatable("info.cofh.crossbow_loaded")).append(" ").append(getLoadedAmmo(stack).getDisplayName()));
+        ItemStack ammo = getLoadedAmmo(stack, context.registries());
+        if (!ammo.isEmpty()) {
+            tooltip.add((Component.translatable("info.cofh.crossbow_loaded")).append(" ").append(ammo.getDisplayName()));
         }
     }
 
@@ -97,7 +102,7 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
         if (entity == null || !entity.getUseItem().equals(stack)) {
             return 0.0F;
         }
-        int baseDuration = getUseDuration(stack);
+        int baseDuration = getUseDuration(stack, entity);
         int duration = baseDuration - entity.getUseItemRemainingTicks();
 
         return MathHelper.clamp((float) (duration) / baseDuration, 0.0F, 1.0F);
@@ -118,8 +123,10 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 
         ItemStack stack = player.getItemInHand(hand);
-        if (isLoaded(stack)) {
-            setLoaded(stack, !shootLoadedAmmo(level, player, hand, stack));
+        if (!getLoadedAmmo(stack, level.registryAccess()).isEmpty()) {
+            if (!level.isClientSide() && shootLoadedAmmo(level, player, hand, stack)) {
+                setLoaded(stack, false);
+            }
             return InteractionResultHolder.consume(stack);
         } else if (!ArcheryHelper.findAmmo(player, stack).isEmpty() || player.abilities.instabuild) {
             player.startUsingItem(hand);
@@ -129,32 +136,16 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack) {
+    public int getUseDuration(ItemStack stack, LivingEntity entity) {
 
-        return Math.max(0, getChargeDuration(stack)) + 1;
-    }
-
-    @Override
-    public void onUseTick(Level level, LivingEntity living, ItemStack stack, int durationRemaining) {
-
-        if (!level.isClientSide()) {
-            int totalDuration = getUseDuration(stack);
-            int duration = totalDuration - durationRemaining;
-
-            if (duration == totalDuration / 4) {
-                level.playSound(null, living.getX(), living.getY(), living.getZ(), getStartSound(Utils.getItemEnchantmentLevel(Enchantments.QUICK_CHARGE, stack)), SoundSource.PLAYERS, 0.5F, 1.0F);
-            }
-            if (duration == totalDuration / 2) {
-                level.playSound(null, living.getX(), living.getY(), living.getZ(), SoundEvents.CROSSBOW_LOADING_MIDDLE, SoundSource.PLAYERS, 0.5F, 1.0F);
-            }
-        }
+        return Math.max(0, getChargeDuration(stack, entity)) + 1;
     }
 
     @Override
     public void releaseUsing(ItemStack stack, Level level, LivingEntity living, int durationRemaining) {
 
-        if (durationRemaining < 0 && !isCharged(stack) && loadAmmo(living, stack)) {
-            setCharged(stack, true);
+        if (!level.isClientSide() && getUseDuration(stack, living) - durationRemaining >= getChargeDuration(stack, living)
+                && getLoadedAmmo(stack, level.registryAccess()).isEmpty() && loadAmmo(living, stack)) {
             level.playSound(null, living.getX(), living.getY(), living.getZ(), SoundEvents.CROSSBOW_LOADING_END, living instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE, 1.0F, 1.0F / (level.random.nextFloat() * 0.5F + 1.0F) + 0.2F);
         }
     }
@@ -204,34 +195,49 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
 
     public boolean loadAmmo(Player player, ItemStack crossbow, ItemStack ammo) {
 
-        crossbow.getOrCreateTag().put(TAG_AMMO, ammo.save(new CompoundTag()));
-        setCharged(crossbow, true);
+        if (ammo.isEmpty()) {
+            return false;
+        }
+        removeLoadedAmmo(crossbow);
+        crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(ammo.copyWithCount(1)));
         return true;
     }
 
     public ItemStack getLoadedAmmo(ItemStack crossbow) {
 
-        CompoundTag nbt = crossbow.getTag();
-        if (nbt != null && nbt.contains(TAG_AMMO)) {
-            return ItemStack.of(nbt.getCompound(TAG_AMMO));
+        return getLoadedAmmo(crossbow, StackData.builtInRegistries());
+    }
+
+    private static ItemStack getLoadedAmmo(ItemStack crossbow, @Nullable HolderLookup.Provider registries) {
+
+        var projectiles = crossbow.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+        if (!projectiles.isEmpty()) {
+            return projectiles.getItems().getFirst();
         }
-        return ItemStack.EMPTY;
+        var legacy = crossbow.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+        return legacy.contains(TAG_AMMO)
+                ? StackData.readItem(registries == null ? StackData.builtInRegistries() : registries, legacy.copyTag().getCompound(TAG_AMMO))
+                : ItemStack.EMPTY;
     }
 
     public void removeLoadedAmmo(ItemStack crossbow) {
 
-        crossbow.removeTagKey(TAG_AMMO);
+        crossbow.remove(DataComponents.CHARGED_PROJECTILES);
+        if (crossbow.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).contains(TAG_AMMO)) {
+            CustomData.update(DataComponents.CUSTOM_DATA, crossbow, data -> data.remove(TAG_AMMO));
+        }
     }
 
-    // Overrideable forms of isCharged() and setCharged() in CrossbowItem.
     public void setLoaded(ItemStack crossbow, boolean loaded) {
 
-        CrossbowItem.setCharged(crossbow, loaded);
+        if (!loaded) {
+            removeLoadedAmmo(crossbow);
+        }
     }
 
     public boolean isLoaded(ItemStack crossbow) {
 
-        return CrossbowItem.isCharged(crossbow);
+        return !getLoadedAmmo(crossbow).isEmpty();
     }
 
     // Returns true if the shot succeeded (i.e. if the crossbow should be unloaded after this method is called).
@@ -239,7 +245,7 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
 
         // TODO: dmg/acc/vel modifiers
         if (living instanceof Player shooter) {
-            ItemStack ammo = getLoadedAmmo(crossbow);
+            ItemStack ammo = getLoadedAmmo(crossbow, level.registryAccess());
             if (!ammo.isEmpty()) {
                 int multishot = Utils.getItemEnchantmentLevel(Enchantments.MULTISHOT, crossbow);
                 int damage = 0;
@@ -247,7 +253,7 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
                     if (!ammo.isEmpty()) {
                         Projectile projectile;
                         if (ammo.getCapability(CoreCapabilities.ArcheryHandler.AMMO) != null || ammo.getItem() instanceof ArrowItem) {
-                            AbstractArrow arrow = ArcheryHelper.createArrow(level, ammo, shooter);
+                            AbstractArrow arrow = ArcheryHelper.createArrow(level, ammo, shooter, crossbow);
                             projectile = adjustArrow(crossbow, arrow, shooter.abilities.instabuild || i != 0);
                             ++damage;
                         } else if (ammo.getItem() instanceof FireworkRocketItem) {
@@ -277,10 +283,9 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
 
         arrow.setCritArrow(true);
         arrow.setSoundEvent(SoundEvents.CROSSBOW_HIT);
-        arrow.setShotFromCrossbow(true);
         int pierce = Utils.getItemEnchantmentLevel(Enchantments.PIERCING, crossbow);
         if (pierce > 0) {
-            arrow.setPierceLevel((byte) pierce);
+            arrow.getEntityData().set(AbstractArrow.PIERCE_LEVEL, (byte) Math.clamp(pierce, 0, Byte.MAX_VALUE));
         }
         if (creativePickup) {
             arrow.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
@@ -301,7 +306,7 @@ public class CrossbowItemCoFH extends CrossbowItem implements ICoFHItem {
     // Override to change behavior to e.g. extract energy instead of using durability.
     public void onCrossbowShot(Player shooter, InteractionHand hand, ItemStack crossbow, int damage) {
 
-        crossbow.hurtAndBreak(damage, shooter, (entity) -> entity.broadcastBreakEvent(hand));
+        crossbow.hurtAndBreak(damage, shooter, LivingEntity.getSlotForHand(hand));
         if (shooter instanceof ServerPlayer) {
             if (!shooter.level.isClientSide()) {
                 CriteriaTriggers.SHOT_CROSSBOW.trigger((ServerPlayer) shooter, crossbow);

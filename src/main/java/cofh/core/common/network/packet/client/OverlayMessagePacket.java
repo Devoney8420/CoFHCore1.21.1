@@ -2,12 +2,11 @@ package cofh.core.common.network.packet.client;
 
 import cofh.core.common.network.data.client.OverlayMessagePayload;
 import cofh.core.util.ProxyUtils;
-import cofh.lib.util.helpers.StringHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class OverlayMessagePacket {
 
@@ -18,9 +17,9 @@ public class OverlayMessagePacket {
         return INSTANCE;
     }
 
-    public void handle(final OverlayMessagePayload payload, final PlayPayloadContext context) {
+    public void handle(final OverlayMessagePayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> ProxyUtils.setOverlayMessage(StringHelper.fromJSON(payload.message())));
+        context.enqueueWork(() -> ProxyUtils.setOverlayMessage(payload.message()));
     }
 
     public static void sendToClient(Component message, Player player) {
@@ -29,7 +28,7 @@ public class OverlayMessagePacket {
             return;
         }
         if (player instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.PLAYER.with(serverPlayer).send(new OverlayMessagePayload(StringHelper.toJSON(message)));
+            PacketDistributor.sendToPlayer(serverPlayer, new OverlayMessagePayload(message));
         }
     }
 

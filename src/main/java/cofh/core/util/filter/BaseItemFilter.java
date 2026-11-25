@@ -1,13 +1,16 @@
 package cofh.core.util.filter;
 
 import cofh.core.util.helpers.ItemHelper;
+import cofh.lib.util.helpers.StackData;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -81,8 +84,9 @@ public class BaseItemFilter implements IFilter, IFilterOptions {
     }
 
     @Override
-    public IFilter read(CompoundTag nbt) {
+    public IFilter read(HolderLookup.Provider registries, CompoundTag nbt) {
 
+        Collections.fill(items, ItemStack.EMPTY);
         CompoundTag subTag = nbt.getCompound(TAG_FILTER);
         //        int size = subTag.getInt(TAG_SLOTS);
         //        if (size > 0) {
@@ -96,16 +100,17 @@ public class BaseItemFilter implements IFilter, IFilterOptions {
             CompoundTag slotTag = list.getCompound(i);
             int slot = slotTag.getByte(TAG_SLOT);
             if (slot >= 0 && slot < items.size()) {
-                items.set(slot, ItemStack.of(slotTag));
+                items.set(slot, StackData.readItem(registries, slotTag));
             }
         }
         allowList = subTag.getBoolean(TAG_FILTER_OPT_LIST);
         checkNBT = subTag.getBoolean(TAG_FILTER_OPT_NBT);
+        reset();
         return this;
     }
 
     @Override
-    public CompoundTag write(CompoundTag nbt) {
+    public CompoundTag write(HolderLookup.Provider registries, CompoundTag nbt) {
 
         CompoundTag subTag = new CompoundTag();
         ListTag list = new ListTag();
@@ -116,7 +121,7 @@ public class BaseItemFilter implements IFilter, IFilterOptions {
             if (!items.get(i).isEmpty()) {
                 CompoundTag slotTag = new CompoundTag();
                 slotTag.putByte(TAG_SLOT, (byte) i);
-                items.get(i).save(slotTag);
+                StackData.writeItem(registries, items.get(i), slotTag);
                 list.add(slotTag);
             }
         }

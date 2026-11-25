@@ -8,8 +8,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.event.TickEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 
 import java.util.Map;
@@ -19,7 +19,7 @@ import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
 import static net.minecraft.world.InteractionHand.MAIN_HAND;
 import static net.minecraft.world.InteractionHand.OFF_HAND;
 
-@Mod.EventBusSubscriber (modid = ID_COFH_CORE)
+@EventBusSubscriber (modid = ID_COFH_CORE)
 public class ItemTracker {
 
     // TODO weak reference players
@@ -76,12 +76,9 @@ public class ItemTracker {
     //}
 
     @SubscribeEvent (priority = EventPriority.LOWEST)
-    public static void playerTick(TickEvent.PlayerTickEvent event) {
+    public static void playerTick(PlayerTickEvent.Pre event) {
 
-        Player player = event.player;
-        if (event.phase != TickEvent.Phase.START) {
-            return;
-        }
+        Player player = event.getEntity();
         updateData(player, MAIN_HAND);
         updateData(player, OFF_HAND);
     }
@@ -90,7 +87,7 @@ public class ItemTracker {
     public static void onStartUsing(LivingEntityUseItemEvent.Start event) {
 
         if (!event.isCanceled()) {
-            updateUsing(event.getItem(), event.getDuration());
+            updateUsing(event.getItem(), event.getEntity(), event.getDuration());
         }
     }
 
@@ -98,7 +95,7 @@ public class ItemTracker {
     public static void onTickUsing(LivingEntityUseItemEvent.Tick event) {
 
         if (!event.isCanceled()) {
-            updateUsing(event.getItem(), event.getDuration());
+            updateUsing(event.getItem(), event.getEntity(), event.getDuration());
         }
     }
 
@@ -139,9 +136,9 @@ public class ItemTracker {
         }
     }
 
-    protected static void updateUsing(ItemStack stack, int duration) {
+    protected static void updateUsing(ItemStack stack, net.minecraft.world.entity.LivingEntity entity, int duration) {
 
-        USING.computeIntIfPresent(stack, (key, old) -> stack.getUseDuration() - duration);
+        USING.computeIntIfPresent(stack, (key, old) -> stack.getUseDuration(entity) - duration);
     }
 
     protected static void stopUsing(ItemStack stack) {

@@ -3,8 +3,8 @@ package cofh.core.common.item;
 import cofh.core.common.entity.AbstractGrenade;
 import cofh.core.util.ProxyUtils;
 import cofh.lib.util.helpers.MathHelper;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Position;
-import net.minecraft.core.dispenser.AbstractProjectileDispenseBehavior;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,12 +15,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DispenserBlock;
 
 import static cofh.core.util.helpers.ItemHelper.cloneStack;
 
-public class GrenadeItem extends ItemCoFH {
+public class GrenadeItem extends ItemCoFH implements ProjectileItem {
 
     protected final IGrenadeFactory<? extends AbstractGrenade> factory;
 
@@ -32,8 +33,8 @@ public class GrenadeItem extends ItemCoFH {
         super(builder);
         this.factory = factory;
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("thrown"), (stack, world, living, seed) -> (stack.getDamageValue() > 0 ? 1.0F : 0.0F));
-        DispenserBlock.registerBehavior(this, DISPENSER_BEHAVIOR);
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("thrown"), (stack, world, living, seed) -> (stack.getDamageValue() > 0 ? 1.0F : 0.0F));
+        DispenserBlock.registerProjectileBehavior(this);
     }
 
     @Override
@@ -74,25 +75,21 @@ public class GrenadeItem extends ItemCoFH {
     // endregion
 
     // region DISPENSER BEHAVIOR
-    private static final AbstractProjectileDispenseBehavior DISPENSER_BEHAVIOR = new AbstractProjectileDispenseBehavior() {
+    @Override
+    public Projectile asProjectile(Level worldIn, Position position, ItemStack stackIn, Direction direction) {
 
-        @Override
-        public Projectile getProjectile(Level worldIn, Position position, ItemStack stackIn) {
+        GrenadeItem grenadeItem = ((GrenadeItem) stackIn.getItem());
+        AbstractGrenade grenade = grenadeItem.factory.createGrenade(worldIn, position.x(), position.y(), position.z());
+        ItemStack throwStack = cloneStack(stackIn, 1);
+        throwStack.setDamageValue(1);
+        grenade.setItem(throwStack);
+        grenade.setRadius(1 + grenadeItem.radius);
+        return grenade;
+    }
+    @Override
+    public DispenseConfig createDispenseConfig() {
 
-            GrenadeItem grenadeItem = ((GrenadeItem) stackIn.getItem());
-            AbstractGrenade grenade = grenadeItem.factory.createGrenade(worldIn, position.x(), position.y(), position.z());
-            ItemStack throwStack = cloneStack(stackIn, 1);
-            throwStack.setDamageValue(1);
-            grenade.setItem(throwStack);
-            grenade.setRadius(1 + grenadeItem.radius);
-            return grenade;
-        }
-
-        @Override
-        protected float getUncertainty() {
-
-            return 3.0F;
-        }
-    };
+        return DispenseConfig.builder().uncertainty(3.0F).build();
+    }
     // endregion
 }

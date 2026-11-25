@@ -3,7 +3,9 @@ package cofh.lib.api.item;
 import cofh.core.common.item.IMultiModeItem;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
@@ -67,22 +69,22 @@ public interface ICoFHItem extends IItemExtension {
 
     default boolean isActive(ItemStack stack) {
 
-        return stack.getOrCreateTag().getBoolean(TAG_ACTIVE);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getBoolean(TAG_ACTIVE);
     }
 
     default void setActive(ItemStack stack, boolean state) {
 
-        stack.getOrCreateTag().putBoolean(TAG_ACTIVE, state);
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, data -> data.putBoolean(TAG_ACTIVE, state));
     }
 
     default boolean hasActiveTag(ItemStack stack) {
 
-        return stack.getOrCreateTag().contains(TAG_ACTIVE);
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).contains(TAG_ACTIVE);
     }
 
     default void setActive(ItemStack stack, LivingEntity entity) {
 
-        stack.getOrCreateTag().putLong(TAG_ACTIVE, entity.level.getGameTime() + 20);
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, data -> data.putLong(TAG_ACTIVE, entity.level().getGameTime() + 20));
     }
 
 }

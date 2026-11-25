@@ -1,43 +1,32 @@
 package cofh.core.compat.jei;
 
+import cofh.core.common.fluid.PotionFluid;
 import mezz.jei.api.ingredients.subtypes.IIngredientSubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.neoforged.neoforge.fluids.FluidStack;
-
-import java.util.List;
 
 public class FluidPotionSubtypeInterpreter implements IIngredientSubtypeInterpreter<FluidStack> {
 
     public static final FluidPotionSubtypeInterpreter INSTANCE = new FluidPotionSubtypeInterpreter();
 
     private FluidPotionSubtypeInterpreter() {
-
     }
 
     @Override
     public String apply(FluidStack ingredient, UidContext context) {
 
-        if (!ingredient.hasTag()) {
+        if (!ingredient.has(DataComponents.POTION_CONTENTS)) {
             return IIngredientSubtypeInterpreter.NONE;
         }
-        CompoundTag tag = ingredient.getOrCreateTag();
-        Potion potionType = PotionUtils.getPotion(tag);
-        String potionTypeString = potionType.getName("");
-
-        StringBuilder stringBuilder = new StringBuilder(potionTypeString);
-        List<MobEffectInstance> effects = PotionUtils.getCustomEffects(tag);
-
-        for (MobEffectInstance effect : potionType.getEffects()) {
-            stringBuilder.append(";").append(effect);
+        var contents = PotionFluid.potionContents(ingredient);
+        StringBuilder identifier = new StringBuilder(contents.potion().flatMap(Holder::unwrapKey)
+                .map(key -> key.location().toString()).orElse(""));
+        for (MobEffectInstance effect : contents.getAllEffects()) {
+            identifier.append(';').append(effect);
         }
-        for (MobEffectInstance effect : effects) {
-            stringBuilder.append(";").append(effect);
-        }
-        return stringBuilder.toString();
+        return identifier.toString();
     }
-
 }

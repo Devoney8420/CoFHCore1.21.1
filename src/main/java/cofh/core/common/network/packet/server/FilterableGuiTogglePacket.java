@@ -8,14 +8,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
-
-import java.util.Optional;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import static cofh.core.util.filter.FilterHolderType.*;
 
@@ -31,18 +28,16 @@ public class FilterableGuiTogglePacket {
     public static byte FILTER_GUI = 0;
     public static byte GUI = 1;
 
-    public void handle(final FilterableGuiTogglePayload payload, final PlayPayloadContext context) {
+    public void handle(final FilterableGuiTogglePayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
-            Optional<Player> senderOptional = context.player();
-            if (senderOptional.isEmpty()) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
                 return;
             }
-            ServerPlayer player = (ServerPlayer) senderOptional.get();
 
-            Level world = player.level;
+            Level world = player.level();
 
-            FilterHolderType type = FilterHolderType.from(payload.type());
+            FilterHolderType type = FilterHolderType.from(payload.holderType());
             int entityId = payload.entityId();
             BlockPos pos = payload.pos();
             int mode = payload.mode();
@@ -120,7 +115,7 @@ public class FilterableGuiTogglePacket {
 
     protected static void sendToServer(byte mode) {
 
-        PacketDistributor.SERVER.noArg().send(new FilterableGuiTogglePayload(ITEM.ordinal(), -1, BlockPos.ZERO, mode));
+        PacketDistributor.sendToServer(new FilterableGuiTogglePayload(ITEM.ordinal(), -1, BlockPos.ZERO, mode));
     }
     // endregion
 
@@ -137,7 +132,7 @@ public class FilterableGuiTogglePacket {
 
     protected static void sendToServer(BlockPos pos, byte mode) {
 
-        PacketDistributor.SERVER.noArg().send(new FilterableGuiTogglePayload(TILE.ordinal(), -1, pos, mode));
+        PacketDistributor.sendToServer(new FilterableGuiTogglePayload(TILE.ordinal(), -1, pos, mode));
     }
     // endregion
 
@@ -154,7 +149,7 @@ public class FilterableGuiTogglePacket {
 
     protected static void sendToServer(int entityId, byte mode) {
 
-        PacketDistributor.SERVER.noArg().send(new FilterableGuiTogglePayload(ENTITY.ordinal(), entityId, BlockPos.ZERO, mode));
+        PacketDistributor.sendToServer(new FilterableGuiTogglePayload(ENTITY.ordinal(), entityId, BlockPos.ZERO, mode));
     }
     // endregion
 }

@@ -87,7 +87,7 @@ public abstract class EnergyContainerItem extends ItemCoFH implements IEnergyCon
     @Override
     public int getBarWidth(ItemStack stack) {
 
-        if (stack.getTag() == null) {
+        if (getMaxEnergyStored(stack) <= 0) {
             return 0;
         }
         return (int) Math.round(13.0D * getEnergyStored(stack) / (double) getMaxEnergyStored(stack));

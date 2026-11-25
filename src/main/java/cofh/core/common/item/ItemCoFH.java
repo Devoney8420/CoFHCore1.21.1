@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.common.ToolAction;
+import net.neoforged.neoforge.common.ItemAbility;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -50,10 +50,10 @@ public class ItemCoFH extends Item implements ICoFHItem {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level worldIn, List<Component> tooltip, TooltipFlag flagIn) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
 
         List<Component> additionalTooltips = new ArrayList<>();
-        tooltipDelegate(stack, worldIn, additionalTooltips, flagIn);
+        tooltipDelegate(stack, context.level(), additionalTooltips, flagIn);
 
         if (SecurityHelper.isItemClaimable(stack)) {
             tooltip.add(getTextComponent("info.cofh.claimable").withStyle(GREEN).withStyle(ITALIC));
@@ -82,10 +82,10 @@ public class ItemCoFH extends Item implements ICoFHItem {
     @Override
     public int getBurnTime(ItemStack itemStack, RecipeType<?> recipeType) {
 
-        return burnTime;
+        return burnTime >= 0 ? burnTime : super.getBurnTime(itemStack, recipeType);
     }
 
-    protected static Set<ToolAction> toolActions(ToolAction... actions) {
+    protected static Set<ItemAbility> toolActions(ItemAbility... actions) {
 
         return Stream.of(actions).collect(Collectors.toCollection(Sets::newIdentityHashSet));
     }

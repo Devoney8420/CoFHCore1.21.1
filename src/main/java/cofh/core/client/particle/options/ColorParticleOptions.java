@@ -1,14 +1,12 @@
 package cofh.core.client.particle.options;
 
-import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 
-import javax.annotation.Nonnull;
 import java.util.function.Function;
 
 public class ColorParticleOptions extends CoFHParticleOptions {
@@ -36,13 +34,6 @@ public class ColorParticleOptions extends CoFHParticleOptions {
         this(type, 1.0F, 1.0F);
     }
 
-    protected ColorParticleOptions(ParticleType<? extends ColorParticleOptions> type, StringReader reader) throws CommandSyntaxException {
-
-        super(type, reader);
-        reader.expect(' ');
-        this.rgba0 = reader.readInt();
-    }
-
     @Override
     public void writeToNetwork(FriendlyByteBuf buf) {
 
@@ -56,7 +47,7 @@ public class ColorParticleOptions extends CoFHParticleOptions {
         return super.writeToString() + ", " + String.format("0x%08X", rgba0);
     }
 
-    public static final Function<ParticleType<ColorParticleOptions>, Codec<ColorParticleOptions>> CODEC = (type) -> RecordCodecBuilder.create(
+    public static final Function<ParticleType<ColorParticleOptions>, MapCodec<ColorParticleOptions>> CODEC = (type) -> RecordCodecBuilder.mapCodec(
             (builder) -> builder.group(
                     Codec.FLOAT.fieldOf("size").forGetter((options) -> options.size),
                     Codec.FLOAT.fieldOf("duration").forGetter((options) -> options.duration),
@@ -64,21 +55,8 @@ public class ColorParticleOptions extends CoFHParticleOptions {
                     Codec.INT.fieldOf("rgba0").forGetter((options) -> options.rgba0)
             ).apply(builder, (size, duration, delay, rgba) -> new ColorParticleOptions(type, size, duration, delay, rgba))
     );
-    public static final ParticleOptions.Deserializer<ColorParticleOptions> DESERIALIZER = new ParticleOptions.Deserializer<>() {
-
-        @Override
-        @Nonnull
-        public ColorParticleOptions fromCommand(ParticleType<ColorParticleOptions> type, StringReader reader) throws CommandSyntaxException {
-
-            return new ColorParticleOptions(type, reader);
-        }
-
-        @Override
-        @Nonnull
-        public ColorParticleOptions fromNetwork(ParticleType<ColorParticleOptions> type, FriendlyByteBuf buf) {
-
-            return new ColorParticleOptions(type, buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readInt());
-        }
-    };
+    public static final Function<ParticleType<ColorParticleOptions>, StreamCodec<FriendlyByteBuf, ColorParticleOptions>> STREAM_CODEC =
+            type -> StreamCodec.ofMember(ColorParticleOptions::writeToNetwork,
+                    buf -> new ColorParticleOptions(type, buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readInt()));
 
 }

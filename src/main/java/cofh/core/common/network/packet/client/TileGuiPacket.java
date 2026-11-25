@@ -5,13 +5,13 @@ import cofh.core.util.ProxyUtils;
 import cofh.lib.api.block.entity.IPacketHandlerTile;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.PlayPayloadContext;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class TileGuiPacket {
 
@@ -22,9 +22,9 @@ public class TileGuiPacket {
         return INSTANCE;
     }
 
-    public void handle(final TileGuiPayload payload, final PlayPayloadContext context) {
+    public void handle(final TileGuiPayload payload, final IPayloadContext context) {
 
-        context.workHandler().submitAsync(() -> {
+        context.enqueueWork(() -> {
             Level world = ProxyUtils.getClientWorld();
 
             BlockPos pos = payload.pos();
@@ -42,7 +42,7 @@ public class TileGuiPacket {
             return;
         }
         if (player instanceof ServerPlayer serverPlayer) {
-            PacketDistributor.PLAYER.with(serverPlayer).send(new TileGuiPayload(tile.pos(), tile.getGuiPacket(new FriendlyByteBuf(Unpooled.buffer()))));
+            PacketDistributor.sendToPlayer(serverPlayer, new TileGuiPayload(tile.pos(), tile.getGuiPacket(new RegistryFriendlyByteBuf(Unpooled.buffer(), tile.world().registryAccess()))));
         }
     }
 
