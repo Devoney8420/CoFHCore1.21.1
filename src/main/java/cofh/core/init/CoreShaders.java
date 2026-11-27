@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.util.function.Consumer;
 
 import static cofh.lib.util.constants.ModIds.ID_COFH_CORE;
+import static net.minecraft.client.renderer.RenderStateShard.LIGHTMAP;
 import static net.minecraft.client.renderer.RenderStateShard.RENDERTYPE_TRANSLUCENT_SHADER;
 import static net.minecraft.client.renderer.RenderStateShard.TRANSLUCENT_TRANSPARENCY;
 
@@ -41,11 +42,13 @@ public class CoreShaders {
             RenderType.CompositeState.CompositeStateBuilder builder = RenderType.CompositeState.builder()
                     .setShaderState(RENDERTYPE_TRANSLUCENT_SHADER)
                     .setTextureState(new RenderStateShard.TextureStateShard(texture, false, false))
+                    .setLightmapState(LIGHTMAP)
                     .setOutputState(getOutputShard());
             if (!isEnabled()) {
                 builder.setTransparencyState(TRANSLUCENT_TRANSPARENCY);
             }
-            return RenderType.create(outputName, DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, buffer.getSize(), false, false, builder.createCompositeState(false));
+            // The vanilla translucent shader reads light coordinates from the block vertex layout.
+            return RenderType.create(outputName, DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, buffer.getSize(), false, false, builder.createCompositeState(false));
         }
 
     };
